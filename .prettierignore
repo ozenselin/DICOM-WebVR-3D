@@ -1,0 +1,8 @@
+# Project documents are hand-maintained; never reformat them as a side effect.
+docs/
+sample-data/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json

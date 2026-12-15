@@ -1,0 +1,37 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Local sample datasets (never commit DICOM data; see PRD §8 and rules.md §10)
+# Only the dataset README with sources, licences and checksums is tracked.
+sample-data/*
+!sample-data/README.md
+
+# Safety net: DICOM files and dataset archives anywhere in the repo
+*.dcm
+*.DCM
+*.zip
+
+# Optional local Python tooling for fixture inspection (not part of the app)
+.venv-tools/
+__pycache__/
+
+# Environment and editor/OS files
+.env
+.env.*
+.DS_Store
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json

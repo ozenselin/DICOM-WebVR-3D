@@ -1,0 +1,278 @@
+# Data Schema — `schema.md`
+
+**Project:** DICOM-WebVR/3D  
+**Persistence:** Browser memory and local, committed synthetic JSON fixtures only. No database.
+
+## 1. Data model overview
+
+V1 has four categories of data:
+
+1. **DICOM source instances** — file bytes and parsed metadata, held temporarily while importing.
+2. **Reconstructed CT volume** — a 3D typed array plus physical geometry.
+3. **Derived objects** — threshold masks, generated surface meshes, landmarks, and measurements.
+4. **Demo context** — fictional patient/study details and a read-only mock medication list loaded from local JSON.
+
+Do not persist raw DICOM data in `localStorage`, IndexedDB, or a remote database in V1. A browser reload clears the active study.
+
+## 2. Core TypeScript domain types
+
+The following types are an implementation contract, not a demand to copy the exact code verbatim. Keep field names consistent across features.
+
+```ts
+export type Modality = "CT";
+export type TransferSyntax = "1.2.840.10008.1.2.1"; // Explicit VR Little Endian
+
+export interface DicomInstanceMetadata {
+  fileName: string;
+  sopInstanceUid: string;
+  seriesInstanceUid: string;
+  modality: Modality;
+  rows: number;
+  columns: number;
+  bitsAllocated: number;
+  bitsStored: number;
+  highBit: number;
+  pixelRepresentation: 0 | 1;
+  photometricInterpretation: "MONOCHROME1" | "MONOCHROME2";
+  pixelSpacingMm: [rowSpacing: number, columnSpacing: number];
+  imagePositionPatientLps: [number, number, number];
+  imageOrientationPatient: [number, number, number, number, number, number];
+  sliceThicknessMm?: number;
+  rescaleSlope: number;
+  rescaleIntercept: number;
+  rescaleType?: string;
+  transferSyntaxUid: TransferSyntax;
+  instanceNumber?: number;
+}
+
+export interface SeriesSummary {
+  seriesInstanceUid: string;
+  seriesDescription: string;
+  modality: Modality;
+  instanceCount: number;
+  rows: number;
+  columns: number;
+  estimatedSliceSpacingMm: number;
+  pixelSpacingMm: [number, number];
+  transferSyntaxUid: TransferSyntax;
+  eligible: boolean;
+  rejectionReasons: string[];
+}
+
+export interface VolumeGeometry {
+  dimensions: [x: number, y: number, z: number];
+  spacingMm: [x: number, y: number, z: number];
+  originLpsMm: [number, number, number];
+  columnAxisLps: [number, number, number]; // first Image Orientation Patient triplet
+  rowAxisLps: [number, number, number];    // second Image Orientation Patient triplet
+  sliceDirectionLps: [number, number, number];
+  indexConvention: "x + columns * (y + rows * z)";
+  coordinateSystem: "DICOM-LPS";
+}
+
+export interface CtVolume {
+  id: string;
+  seriesInstanceUid: string;
+  geometry: VolumeGeometry;
+  huData: Float32Array;
+  minimumHu: number;
+  maximumHu: number;
+  createdAtIso: string;
+  sourceInstanceCount: number;
+}
+
+export interface ThresholdPreset {
+  id: "bone" | "arteries" | "custom";
+  label: string;
+  minimumHu: number;
+  maximumHu: number;
+  colorHex: string;
+}
+
+export interface SurfaceMesh {
+  id: string;
+  sourceVolumeId: string;
+  presetId: ThresholdPreset["id"];
+  minimumHu: number;
+  maximumHu: number;
+  positions: Float32Array;
+  indices: Uint32Array | Uint16Array;
+  normals?: Float32Array;
+  vertexCount: number;
+  triangleCount: number;
+  boundsMm: {
+    min: [number, number, number];
+    max: [number, number, number];
+  };
+  createdAtIso: string;
+}
+
+export interface Landmark {
+  id: string;
+  label: string;
+  sliceIndex: number;
+  pixelColumn: number;
+  pixelRow: number;
+  worldLpsMm: [number, number, number];
+  createdAtIso: string;
+}
+
+export interface DistanceMeasurement {
+  id: string;
+  startLandmarkId: string;
+  endLandmarkId: string;
+  distanceMm: number;
+  method: "euclidean-world-coordinate";
+  createdAtIso: string;
+}
+```
+
+If VTK.js produces triangle strips/polygons, convert and triangulate them before storing `indices` as the Three.js index buffer. Do not assume all PolyData cells are already a flat triangle list.
+
+## 3. Demo fixture schemas
+
+### `src/data/demo-patients.json`
+
+```json
+[
+  {
+    "id": "demo-case-head-001",
+    "displayName": "Synthetic Case A",
+    "ageYears": 54,
+    "sex": "Not specified",
+    "studyLabel": "Synthetic head and neck CT angiography",
+    "modality": "CT",
+    "indication": "Teaching scenario: 3D anatomy and landmark measurement",
+    "synthetic": true,
+    "notice": "Fictional teaching record; not a real patient."
+  }
+]
+```
+
+These values are illustrative and should be edited to match the instructor's chosen narrative. The displayed alias must not be read from DICOM Patient Name or Patient ID tags.
+
+### `src/data/demo-medications.json`
+
+```json
+[
+  {
+    "id": "demo-med-001",
+    "caseId": "demo-case-head-001",
+    "displayName": "Demo Medication A",
+    "mockCategory": "Mock controlled category A",
+    "status": "Active",
+    "synthetic": true
+  },
+  {
+    "id": "demo-med-002",
+    "caseId": "demo-case-head-001",
+    "displayName": "Demo Medication B",
+    "mockCategory": "Mock reference category B",
+    "status": "Historical",
+    "synthetic": true
+  }
+]
+```
+
+This file is a UI demonstration fixture only. Do not add real active ingredients, strengths, dose schedules, prescribing guidance, interaction warnings, or links to commercial drug databases. If the medication dataset is not explicitly assessed by the course, it may be omitted from the visible workbench while remaining documented as an optional fixture.
+
+## 4. Relationships
+
+```mermaid
+erDiagram
+    SERIES ||--|{ DICOM_INSTANCE : contains
+    SERIES ||--|| CT_VOLUME : reconstructs
+    CT_VOLUME ||--o{ THRESHOLD_PRESET : processes_with
+    CT_VOLUME ||--o{ SURFACE_MESH : generates
+    CT_VOLUME ||--o{ LANDMARK : locates
+    LANDMARK ||--o{ DISTANCE_MEASUREMENT : endpoint
+    DEMO_CASE ||--o{ DEMO_MEDICATION : lists
+```
+
+- A series contains one or more eligible DICOM instances.
+- Exactly one selected series creates one active volume.
+- A volume can produce multiple masks and surface meshes.
+- A landmark is always attached to the active volume coordinate system.
+- A distance measurement references two existing landmarks.
+- Demo case context is linked to a local synthetic case ID, not to a DICOM patient identifier.
+
+## 5. DICOM geometry and numerical rules
+
+### Slice ordering
+
+Do not sort by filename or `InstanceNumber` as the primary method. Let `r` and `c` be the two direction-cosine triplets from Image Orientation Patient. Compute the slice normal `n = normalize(r × c)`. For every slice position `p`, compute `s = dot(p, n)`. Sort by `s` ascending (or descending consistently) and record the chosen orientation.
+
+### Pixel-to-patient mapping
+
+For column `i`, row `j`, image origin `IPP`, the first and second direction-cosine triplets from Image Orientation Patient, and Pixel Spacing `[rowSpacing, columnSpacing]`, map the pixel centre using the DICOM convention:
+
+`P = IPP + i × columnSpacing × firstDirectionCosine + j × rowSpacing × secondDirectionCosine`.
+
+In `VolumeGeometry`, call the first triplet `columnAxisLps` (direction of increasing column index) and the second `rowAxisLps` (direction of increasing row index). Use this same mapping for every slice and its physical position.
+
+### HU conversion
+
+`HU = storedPixelValue × RescaleSlope + RescaleIntercept` for supported CT pixels. Apply per instance, since values may differ by slice. Validate the rescale type/context before labelling values HU. Do not apply a display window/level transform to the quantitative HU data array.
+
+### Slice spacing
+
+Use physical positions projected onto the slice normal to estimate distance between adjacent instances. `SliceThickness` describes nominal reconstructed slice thickness and is not necessarily the same as centre-to-centre spacing. Measurements use the assembled volume geometry, not a guessed z spacing.
+
+### LPS and Three.js coordinates
+
+DICOM patient coordinates are LPS. Pick one explicit conversion into the Three.js scene coordinate convention (for example LPS to RAS, then scene axes). Put it in one tested utility and never apply additional unexplained sign flips in rendering components. All measurements must be calculated in one patient/world coordinate system before display.
+
+## 6. In-memory application state
+
+Suggested reducer state:
+
+```ts
+export interface AppState {
+  view: "welcome" | "series-selection" | "workbench";
+  importStatus:
+    | "idle"
+    | "extracting"
+    | "parsing"
+    | "validating"
+    | "building-volume"
+    | "ready"
+    | "error";
+  importError: string | null;
+  seriesOptions: SeriesSummary[];
+  selectedSeriesUid: string | null;
+  activeVolume: CtVolume | null;
+  activeSurfaces: SurfaceMesh[];
+  landmarks: Landmark[];
+  measurements: DistanceMeasurement[];
+  selectedLandmarkIds: [string | null, string | null];
+  selectedSliceIndex: number;
+  windowLevel: { window: number; level: number };
+  threshold: ThresholdPreset;
+  clipping: { enabled: boolean; offset: number; normal: [number, number, number] };
+}
+```
+
+Worker messages should be discriminated unions with a job ID so stale work can be ignored when a case is cleared or a new threshold request supersedes an old one.
+
+## 7. Validation constraints
+
+- `rows`, `columns`, instance count, pixel spacing, orientation, and transfer syntax must be validated before allocating `huData`.
+- The product-level V1 cap is 15 million voxels and 200 MB compressed ZIP.
+- `minimumHu` must be less than `maximumHu`.
+- Distances must be finite, non-negative, and calculated from world coordinates in mm.
+- A landmark must reference a valid `sliceIndex`, `pixelColumn`, and `pixelRow` within the volume.
+- Mesh indices must be within bounds and the mesh must contain at least one triangle.
+- Imported DICOM Patient Name, Patient ID, Birth Date, and other identifying tags must not be propagated into UI, logs, demo JSON, or exports.
+
+## 8. Persistence and cleanup
+
+V1 has no database. The active volume, masks, surfaces, and annotations are transient in-memory objects. On Clear Case:
+
+1. Cancel or invalidate active worker job IDs.
+2. Terminate dedicated workers if safe to do so.
+3. Dispose of Three.js geometry, materials, render targets, and controls.
+4. Release object URLs and remove canvas listeners.
+5. Clear large typed arrays and reducer state.
+6. Return to Welcome.
+
+No patient/image state is written to `localStorage` or sent over the network.

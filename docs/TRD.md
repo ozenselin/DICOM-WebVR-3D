@@ -1,0 +1,328 @@
+# Technical Requirements Document (TRD)
+
+**Project:** DICOM-WebVR/3D  
+**Baseline:** V1 local academic prototype
+
+## 1. Architecture recommendation
+
+Use a **modular monolithic Single Page Application (SPA)** with browser-side processing and one dedicated imaging-worker boundary. The app is one repository and one local runtime. Modules have clear responsibilities, but they are not independently deployed services.
+
+Do not use microservices, serverless functions, PostgreSQL, Redis, Firebase, Docker, Kubernetes, or cloud storage in V1. They do not solve a requirement in this product and would create setup and maintenance work without improving the demo.
+
+### Runtime architecture
+
+```mermaid
+flowchart TD
+    U[User: desktop browser] --> UI[React + TypeScript UI]
+    UI --> ZIP[ZIP import: fflate]
+    ZIP --> DW[Web Worker: DICOM parse and volume assembly]
+    DW -->|Validated CT volume + geometry| STORE[In-memory application state]
+    STORE --> SLICE[2D axial canvas]
+    STORE --> SW[Web Worker: HU mask + vtk.js Marching Cubes]
+    SW -->|Mesh buffers + bounds| ADAPTER[VTK PolyData to Three BufferGeometry adapter]
+    ADAPTER --> THREE[Three.js WebGL scene]
+    THREE --> TOOLS[Orbit, clipping, landmarks and measurement overlays]
+    UI --> EXPORT[PNG / STL export]
+    DEMO[Local JSON: synthetic patient + mock medications] --> UI
+```
+
+### Trust boundary
+
+- All image files originate from a user-selected local ZIP (V1 supports ZIP import only; see PRD FR-01).
+- All parsing and processing occur in the browser.
+- The app contains no API client and no upload endpoint.
+- The local Vite server is a development server only; it does not receive DICOM uploads.
+- Sample data is downloaded manually before the demonstration and then loaded from disk.
+
+## 2. Technology stack
+
+| Layer | Selected technology | Responsibility | Why it fits |
+|---|---|---|---|
+| Language | TypeScript (strict mode) | App and worker code | Static contracts across image metadata, voxel arrays, geometry, and UI state. |
+| UI | React | Screens and reusable controls | Component model is familiar and well-supported by coding assistants. |
+| Dev/build | Vite | Local development and bundling | Fast local feedback and straightforward worker bundling. |
+| 3D rendering | Three.js | WebGL scene, meshes, camera, clipping, picking, overlays, STL export | Explicitly demonstrates web computer graphics and is suitable for interactive custom visualization. |
+| Isosurface algorithm | `@kitware/vtk.js` | `vtkImageMarchingCubes` volume-to-polydata extraction | Designed for image-volume isosurfaces; avoids using Three.js's `MarchingCubes` metaball-oriented add-on as a medical volume algorithm. |
+| DICOM parsing | `dicom-parser` | Parse Part 10 metadata and native Pixel Data | Small browser-oriented parser; adequate for the selected uncompressed synthetic fixtures. |
+| ZIP handling | `fflate` | Extract DICOM instances from ZIP in a worker | Small dependency with typed-array support. |
+| Background work | Web Workers | Parse, sort, assemble, threshold, and mesh large volumes | Keeps file and mesh processing away from the main UI thread. |
+| Styling | CSS Modules + CSS custom properties | Layout and design system | Predictable styles without introducing a large component framework. |
+| State | React `useReducer` + Context | Active case, volume status, controls, landmarks | V1 state is small enough not to justify an additional state package. |
+| Unit/component tests | Vitest + React Testing Library | Utility, parser, reducer, and UI tests | Runs locally and works with Vite/TypeScript. |
+| Browser tests | Playwright | Local end-to-end flows | Tests actual drag/drop, viewport behavior, controls, and export. |
+| Lint/format | ESLint + Prettier | Consistency and static checks | Prevents style drift during AI-assisted edits. |
+| Version control | Git + GitHub | Code history and backup | The repository is the source of truth; no hosted app is required. |
+
+Use package versions that are mutually compatible at implementation time and commit `package-lock.json`. Do not copy version numbers from tutorials without checking package peer dependencies. Do not add a dependency without recording its purpose in this document and `rules.md`.
+
+### Explicitly rejected alternatives
+
+- **Microservices/serverless:** no independent server-side business capabilities exist in V1.
+- **Firebase/Supabase/PostgreSQL:** no server persistence, accounts, or collaboration are needed.
+- **Next.js:** SEO, SSR, and server routes do not help a local graphics workbench. Vite SPA is simpler.
+- **Cornerstone3D as the primary renderer:** it is a strong medical viewer framework, but V1 is intentionally a focused custom graphics exercise and has a requirement to demonstrate Three.js. Do not add Cornerstone3D alongside the selected stack.
+- **Three.js `MarchingCubes` addon as the image-volume algorithm:** that add-on is designed around a generated scalar field/metaballs; use vtk.js's `ImageMarchingCubes` for a `vtkImageData` volume.
+- **A custom handwritten Marching Cubes table:** unnecessary algorithm risk for this course project when vtk.js provides a maintained image-volume filter.
+- **Python at runtime:** not required. Python may be used optionally for offline fixture inspection, but the delivered app remains TypeScript/browser-only.
+
+## 3. Development applications and tools
+
+### Required
+
+1. **Visual Studio Code** — main editor and terminal.
+2. **Claude Code extension for VS Code** — primary AI coding assistant. It can inspect the workspace, make multi-file edits, run local commands, and present diffs for review. Keep the eight project documents in the repository and tell Claude to read them before each task.
+3. **Node.js LTS and npm** — local build/test toolchain. Use the active LTS release compatible with the chosen Vite version.
+4. **Git** — local version history. Use a GitHub repository if remote backup/collaboration is desired; the application itself does not depend on GitHub.
+5. **Chrome or Edge desktop** — primary browser for local testing and the instructor demonstration.
+
+### Useful, not required at runtime
+
+- **3D Slicer** — inspect the selected DICOM ZIP independently, verify series geometry, compare slice order, and sanity-check orientation. It is an external validation tool, not a dependency of the web app.
+- **Python + pydicom** — optional local script to inspect sample tags, count instances, and validate rescale/spacing values. It is not part of the application runtime.
+- **Windsurf** — an alternative editor/agent environment. Do not use Windsurf and Claude Code simultaneously for the same task/session; choose one workspace agent to avoid conflicting edits.
+
+### Recommended workflow
+
+Use VS Code + Claude Code as the default. Use Claude Code's plan/review workflow for each milestone, inspect the diff, run the exact tests locally, and commit only after the checks pass. The terminal CLI can be used from the same repository when useful. Windsurf is an alternative, not an additional requirement.
+
+## 4. Browser and machine assumptions
+
+- Desktop browser with WebGL 2 support; Chrome/Edge is the acceptance target.
+- Recommended viewport: 1440 × 900 or larger; minimum supported layout: 1280 × 800.
+- A modern Apple Silicon or x64 laptop with 8 GB RAM minimum; 16 GB recommended for comfortable development and browser testing.
+- GPU acceleration enabled in the browser.
+- The application must show a clear error if WebGL 2 is unavailable.
+
+## 5. DICOM input contract for V1
+
+V1 deliberately supports a narrow, testable subset:
+
+- DICOM Part 10 files (with the standard preamble and `DICM` marker).
+- Modality `CT` and classic single-frame CT Image Storage instances.
+- Uncompressed Explicit VR Little Endian transfer syntax (`1.2.840.10008.1.2.1`).
+- Monochrome pixel data (`MONOCHROME1` or `MONOCHROME2`); implement inversion for `MONOCHROME1` in the 2D display pipeline.
+- Integer pixel data with supported `BitsAllocated`/`BitsStored` combinations used by the approved fixtures (initial fixture target: 16 allocated, 12 stored).
+- Per-instance Rescale Slope and Rescale Intercept. If absent or invalid, do not label the values HU; reject the study or mark HU thresholding unavailable.
+- One selected series at a time. If a ZIP contains several series, group by Series Instance UID and show a selection step. Do not combine series or contrast phases into a single volume.
+- Each instance must have compatible dimensions and orientation. Use Image Position Patient and Image Orientation Patient to order the volume.
+
+Out of scope: JPEG, JPEG-LS, JPEG 2000, RLE, deflated transfer syntaxes, enhanced multi-frame CT, DICOMDIR-driven import, DICOM SEG, RTSTRUCT, and arbitrary non-Part-10 raw files. Display a human-readable unsupported-transfer-syntax error. Do not silently render compressed bytes as pixels.
+
+### Required tags
+
+| Tag | Attribute | Use |
+|---|---|---|
+| (0008,0060) | Modality | Require `CT`. |
+| (0020,000E) | Series Instance UID | Group instances into series. |
+| (0008,0018) | SOP Instance UID | Uniqueness and diagnostics. |
+| (0020,0032) | Image Position Patient | Physical origin of each image; slice ordering. |
+| (0020,0037) | Image Orientation Patient | Row/column direction cosines and slice normal. |
+| (0028,0030) | Pixel Spacing | Row and column spacing in mm. |
+| (0018,0050) | Slice Thickness | Informational; not a substitute for measured inter-slice spacing. |
+| (0028,0010)/(0028,0011) | Rows / Columns | Image dimensions. |
+| (0028,0002)/(0028,0004) | Samples per Pixel / Photometric Interpretation | Validate grayscale image data. |
+| (0028,0100)/(0028,0101)/(0028,0102)/(0028,0103) | Bits Allocated / Bits Stored / High Bit / Pixel Representation | Decode native integer pixels correctly. |
+| (0028,1052)/(0028,1053) | Rescale Intercept / Rescale Slope | Convert stored values to modality values/HU for supported CT data. |
+| (7FE0,0010) | Pixel Data | Native pixel bytes. |
+
+The exact DICOM CT transformation is `output = stored value × Rescale Slope + Rescale Intercept`. Verify the Rescale Type where present; only label the result HU when the metadata and supported CT context justify HU.
+
+## 6. Processing pipeline
+
+### Stage A — Import and ZIP inspection
+
+1. Accept `.zip` from file picker/drop zone.
+2. Check compressed size against the V1 cap.
+3. Extract entries in a worker using `fflate`.
+4. Inspect candidate file contents, not only extensions. Ignore folders, README/LICENSE text, and non-DICOM entries.
+5. Check DICOM Part 10 marker and parse metadata with `dicom-parser`.
+6. Return structured parse errors by file index; do not dump patient tags into logs.
+
+### Stage B — Series selection and validation
+
+1. Group eligible instances by `SeriesInstanceUID`.
+2. Keep only CT classic single-frame series.
+3. Require compatible Rows, Columns, Pixel Spacing, orientation, bit layout, transfer syntax, and rescale semantics.
+4. Calculate the slice normal from the two direction-cosine vectors in Image Orientation Patient.
+5. Calculate each slice's position projected onto the normal; sort by that scalar, not filename or Instance Number.
+6. Estimate inter-slice spacing from adjacent physical positions. Reject or explicitly flag large irregular gaps in V1.
+
+### Stage C — Pixel decode and volume assembly
+
+- Decode native uncompressed pixel data, respecting endianness, signedness, Bits Stored, High Bit, and Pixel Representation.
+- Convert to HU per image using that image's slope and intercept.
+- Store the volume in a typed array with a documented index convention (e.g. `index = x + columns * (y + rows * z)`).
+- Preserve `dimensions`, `spacingMm`, `originLps`, and direction cosines as separate metadata.
+- Convert DICOM LPS to the application's chosen scene coordinate convention once, in a tested geometry utility. Avoid ad hoc axis flips in individual components.
+
+### Stage D — Threshold masks and Marching Cubes
+
+- Run thresholding in a worker. Build a `Uint8Array` mask with inside/outside values.
+- Presets are initial teaching values, not validated tissue classifiers:
+  - Bone: approximately 650 HU to maximum supported HU.
+  - Contrast-enhanced arterial band: approximately 250–550 HU for the supplied synthetic head phantom.
+  - Custom: user-defined lower and upper HU bounds.
+- Treat presets as adjustable because HU appearance depends on acquisition and contrast timing.
+- Create `vtkImageData` with dimensions, spacing, origin, and scalar mask. Run `vtkImageMarchingCubes` at the mask boundary (e.g. 0.5).
+- Convert vtk.js PolyData points and polygon indices to typed arrays suitable for Three.js `BufferGeometry`.
+- Apply the volume's spatial transform, compute/normalize normals, calculate bounds, and reject empty/degenerate output.
+- The `vtk.js` algorithm is used only for surface extraction; Three.js owns the visible scene and controls.
+
+### Stage E — Viewer and measurements
+
+- Axial viewer: render the selected slice into a Canvas 2D buffer with current window/level and MONOCHROME inversion as needed.
+- 3D viewer: `WebGLRenderer`, `Scene`, `PerspectiveCamera`, meshes, `OrbitControls`, ambient/directional lighting, and orientation helper.
+- Clipping: use Three.js clipping planes with renderer local clipping enabled. V1 clipping is a visual cutaway, not a closed/capped cut surface.
+- Landmark placement: map the clicked pixel plus slice index through the volume affine to patient/world coordinates.
+- Distance: calculate the straight-line Euclidean distance in world millimetres between selected landmarks. Label it `Landmark distance`, not `tumour-vessel clearance`.
+
+## 7. Performance and memory controls
+
+- V1 maximum compressed ZIP: 200 MB.
+- V1 maximum voxels: 15 million (`rows × columns × slices`).
+- Process one volume at a time.
+- Use workers for extraction/parsing, volume assembly, thresholding, and mesh generation.
+- Transfer `ArrayBuffer` ownership between worker and main thread when safe; avoid unnecessary copies of multi-million-element buffers.
+- Keep the original HU volume only while a case is open. Dispose of mesh geometry/materials, workers, canvas resources, and object URLs on clear/unmount.
+- Do not recompute a mesh on every slider pixel. Debounce slider updates and provide an explicit `Apply` action or a short debounce (e.g. 250–400 ms).
+- Optional V1 optimisation: downsample by factor 2 for a fast preview, then generate the final mesh at full resolution. Do this only after a correct full-resolution pipeline exists.
+
+## 8. Application state and persistence
+
+There is no backend and no database in V1. The app uses in-memory React state plus local JSON fixtures for fictional patient and mock medication context. Do not use `localStorage` for DICOM bytes. A reload clears the case. PNG/STL exports are initiated by the user and downloaded locally.
+
+## 9. Testing and quality strategy
+
+### Unit tests (Vitest)
+
+- ZIP candidate filtering and DICOM marker detection.
+- Transfer syntax validation.
+- Signed and unsigned stored pixel decoding.
+- Rescale slope/intercept to HU conversion.
+- Slice sorting from Image Position/Orientation.
+- Spacing and affine coordinate conversion.
+- Threshold mask inclusion/exclusion.
+- Non-empty mesh conversion and physical bounds.
+- Landmark coordinate conversion and Euclidean distance.
+- `MONOCHROME1` display inversion.
+- Error handling for mixed series, missing geometry, unsupported transfer syntax, inconsistent dimensions, too many voxels, and malformed ZIP.
+
+### Component tests
+
+- Drop zone/file-picker states.
+- Series selection panel.
+- Slice viewer controls.
+- Threshold preset and visibility controls.
+- Landmark list and measurement readout.
+- Case-context disclaimer.
+
+### Local end-to-end tests (Playwright)
+
+- Launch the local Vite app.
+- Load the primary synthetic dataset fixture (the dataset ZIP may be available locally to the test through a path configured in the test environment; do not put it into a public deployment bundle).
+- Assert study summary, slice navigation, mesh generation, surface visibility, clipping control, landmark creation, measurement readout, and export triggers.
+- Assert an unsupported file produces a friendly error.
+- Assert no application network requests are made for patient/image uploads.
+
+### Manual acceptance
+
+- Open the same fixture in 3D Slicer as a comparison tool.
+- Confirm orientation, dimensions, slice order, and approximate spacing.
+- Run the demo in Chrome/Edge on the reference Mac.
+- Test Clear Case and reload to confirm memory/state reset.
+
+## 10. Local setup and commands
+
+Proposed scripts (final names should be kept consistent in `package.json`):
+
+```bash
+npm install
+npm run dev
+npm run typecheck
+npm run lint
+npm run test
+npm run test:e2e
+npm run build
+npm run preview
+```
+
+`npm run dev` should bind to localhost for local development. Do not expose the dev server to the public network for the course demo. `npm run preview` is for checking the static production build locally, not for deploying it.
+
+## 11. Suggested repository structure
+
+```text
+dicom-webvr-3d/
+├── docs/
+│   ├── PRD.md
+│   ├── TRD.md
+│   ├── user-journey.md
+│   ├── design.md
+│   ├── schema.md
+│   ├── implementation-plan.md
+│   ├── tracker.md
+│   └── rules.md
+├── sample-data/                 # ignored by Git; local downloaded ZIPs only
+├── src/
+│   ├── app/                     # app shell, routes/views, providers
+│   ├── components/              # shared UI components
+│   ├── features/
+│   │   ├── dicom-import/
+│   │   ├── series-selection/
+│   │   ├── slice-viewer/
+│   │   ├── volume-processing/
+│   │   ├── viewer-3d/
+│   │   ├── measurement/
+│   │   └── case-context/
+│   ├── workers/                 # DICOM and mesh workers
+│   ├── data/                    # synthetic patient + mock medication JSON
+│   ├── styles/                  # tokens and global styles
+│   ├── types/                   # shared domain types
+│   └── utils/                   # geometry, HU, validation helpers
+├── tests/
+│   ├── fixtures/
+│   ├── unit/
+│   └── e2e/
+├── .claude/                     # optional project instructions/config
+├── .gitignore
+├── package.json
+├── package-lock.json
+├── tsconfig.json
+└── vite.config.ts
+```
+
+## 12. Dependency policy
+
+Required runtime packages: `react`, `react-dom`, `three`, `@kitware/vtk.js`, `dicom-parser`, and `fflate`. Development/test packages: `vite`, `typescript`, `vitest`, `@testing-library/react`, `@testing-library/user-event`, `@playwright/test`, `eslint`, and `prettier` (plus required React/Vite plugins).
+
+Supporting development packages added in M0 (development-only; none ship in the browser bundle):
+
+| Package | Purpose |
+|---|---|
+| `@vitejs/plugin-react` | React JSX transform and Fast Refresh for Vite. |
+| `@types/react`, `@types/react-dom`, `@types/three`, `@types/node` | Type definitions for strict TypeScript (React, Three.js, and Node for config/e2e files). `dicom-parser` and `@kitware/vtk.js` ship their own types. |
+| `jsdom` | DOM environment for Vitest component tests. |
+| `@testing-library/dom`, `@testing-library/jest-dom` | Peer of React Testing Library; DOM assertion matchers. |
+| `@playwright/test` | Playwright test runner (the `playwright` entry above). E2E runs against the installed Chrome channel, so no extra browser download is required. |
+| `@eslint/js`, `typescript-eslint`, `globals` | ESLint flat config with type-aware TypeScript rules. |
+| `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` | React hook-rule and Fast Refresh safety checks. |
+| `eslint-config-prettier` | Disables ESLint formatting rules that conflict with Prettier. |
+
+Known audit note (M0): `npm audit` reports 3 moderate advisories in `glob` reached through `shelljs`, a Node-side build-tool dependency of `@kitware/vtk.js`. It is not executed in the browser bundle and has no upstream fix at the time of writing. Re-check when upgrading vtk.js.
+
+Web Workers are module workers created with `new Worker(new URL('./name.worker.ts', import.meta.url), { type: 'module' })`. Worker entry files (`src/**/*.worker.ts`) are type-checked with the WebWorker lib via `tsconfig.worker.json` and must stay thin shells over pure, unit-tested functions.
+
+Do not add UI component libraries, router packages, state libraries, chart packages, backend SDKs, or authentication packages unless a documented requirement appears. Prefer browser-native APIs and small local components.
+
+## 13. Key references
+
+- DICOM PS3.3 CT Pixel Value Transformation: https://dicom.nema.org/medical/dicom/2024d/output/chtml/part03/sect_C.8.15.3.10.html
+- `dicom-parser`: https://github.com/cornerstonejs/dicomParser
+- vtk.js ImageMarchingCubes: https://kitware.github.io/vtk-js/api/Filters_General_ImageMarchingCubes.html
+- vtk.js volume rendering capabilities: https://kitware.github.io/vtk-js/api/Rendering_Core_Volume.html
+- Three.js docs: https://threejs.org/docs/
+- fflate: https://github.com/101arrowz/fflate
+- Primary synthetic data source: https://www.innerscene.com/tools/library/3d-parts/head-and-neck-ct-angiogram-phantom-with-a-7-mm-aneurysm-at-t-760e55a2
+- Primary data technical manifest: https://www.innerscene.com/samples/SOURCES.md
+- Secondary synthetic data source: https://www.innerscene.com/tools/library/3d-parts/chest-and-abdomen-ct-angiogram-phantom-132-slices-2-5-mm-apa-5d78c301
+- Optional additional synthetic CT fixture: https://www.charruasoft.com/dicom-samples/
+- Claude Code overview: https://code.claude.com/docs/en/overview
