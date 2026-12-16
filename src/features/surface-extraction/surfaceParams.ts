@@ -6,17 +6,16 @@
 import type { SurfaceMesh } from '../../types/mesh';
 import type { VolumeGeometry } from '../../types/volume';
 import {
+  BONE_EDGE_HU,
   THRESHOLD_PRESETS,
   type ThresholdPresetId,
   type ThresholdSettings,
 } from './thresholdPresets';
 
-export type SurfaceStage =
-  'building-mask' | 'shape-filter' | 'filtering' | 'marching-cubes' | 'building-mesh';
+export type SurfaceStage = 'building-mask' | 'filtering' | 'marching-cubes' | 'building-mesh';
 
 export const SURFACE_STAGES: readonly SurfaceStage[] = [
   'building-mask',
-  'shape-filter',
   'filtering',
   'marching-cubes',
   'building-mesh',
@@ -29,12 +28,8 @@ export interface SurfaceRequestParams {
   minimumHu: number;
   /** Inclusive; `Infinity` for no upper limit. */
   maximumHu: number;
-  /** Remove bone (dense and attached) plus a partial-volume margin from the band. */
-  excludeBone: boolean;
-  /** Keep only tube-shaped structures (vesselness). */
-  tubularOnly: boolean;
-  /** Keep only band voxels connected to dense bone. */
-  requireDenseBone: boolean;
+  /** Drop band voxels touching a voxel at or above this HU; null disables. */
+  excludeNeighboursAtOrAboveHu: number | null;
   /** Remove connected components smaller than this; 0 disables. */
   minimumComponentVoxels: number;
 }
@@ -64,9 +59,7 @@ export function toSurfaceParams(settings: ThresholdSettings): SurfaceRequestPara
     colorHex: preset.colorHex,
     minimumHu: settings.minimumHu,
     maximumHu: settings.maximumHu,
-    excludeBone: settings.excludeBoneEdges,
-    tubularOnly: settings.tubularOnly,
-    requireDenseBone: settings.requireDenseBone,
+    excludeNeighboursAtOrAboveHu: settings.excludeBoneEdges ? BONE_EDGE_HU : null,
     minimumComponentVoxels: Math.max(0, Math.floor(settings.minimumComponentVoxels)),
   };
 }

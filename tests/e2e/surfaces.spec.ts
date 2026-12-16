@@ -73,8 +73,8 @@ test('Arteries and Bone presets generate distinct surfaces without blocking the 
   const boneTriangles = await triangles(page, 'bone');
   expect(arteryTriangles).toBeGreaterThan(1000);
   expect(boneTriangles).toBeGreaterThan(5 * arteryTriangles);
-  await expect(page.getByTestId('surface-bone')).toContainText('400 HU and above');
-  await expect(page.getByTestId('surface-arteries')).toContainText('150 to 650 HU');
+  await expect(page.getByTestId('surface-bone')).toContainText('650 HU and above');
+  await expect(page.getByTestId('surface-arteries')).toContainText('250 to 550 HU');
   // The 3D viewport no longer shows its empty state (rendering itself: viewer3d.spec.ts).
   await expect(page.getByTestId('viewport-3d-status')).toHaveCount(0);
 

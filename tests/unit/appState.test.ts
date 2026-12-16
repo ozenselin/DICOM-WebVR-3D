@@ -153,11 +153,9 @@ describe('appReducer', () => {
       let state = appReducer(withVolume(), { type: 'threshold-preset-selected', presetId: 'bone' });
       expect(state.threshold).toEqual({
         presetId: 'bone',
-        minimumHu: 400,
+        minimumHu: 650,
         maximumHu: Infinity,
         excludeBoneEdges: false,
-        tubularOnly: false,
-        requireDenseBone: true,
         minimumComponentVoxels: 50,
       });
       state = appReducer(state, { type: 'threshold-changed', changes: { minimumHu: 700 } });

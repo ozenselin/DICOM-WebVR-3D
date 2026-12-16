@@ -91,8 +91,8 @@ Ten slides for a talk of about 10–12 minutes, plus the 4–5 minute live demo 
 ## 6. Marching Cubes: threshold mask → surface
 
 **On the slide**
-- A Hounsfield band selects candidates: Arteries 150–650 HU, Bone ≥ 400 HU attached to dense bone (≥ 650 HU), marrow filled
-- Thin bone and blurred bone edges share the arterial range, so bone is removed and a vesselness (tube-shape) filter keeps only vessels; specks under 50 voxels are removed
+- A Hounsfield band turns the volume into a yes/no mask: Arteries 250–550 HU, Bone ≥ 650 HU
+- Blurred bone edges also pass through 250–550 HU: 91 % of arterial-band voxels touch bone. An optional, visible guard drops them; specks under 50 voxels are removed
 - Marching Cubes (vtk.js) places triangles where the mask changes from 0 to 1
 - Result on the phantom: Arteries 47,648 triangles (12.0 mL); Bone 803,624 triangles
 

@@ -6,21 +6,11 @@ import { downloadBlob } from '../../utils/download';
 import { stlFilename } from '../export/exportNotice';
 import { buildBinaryStl } from '../export/stl';
 import { SURFACE_STAGES, formatBand, type SurfaceStage } from './surfaceParams';
-import {
-  ATTACHED_BONE_HU,
-  BONE_MARGIN_MM,
-  BONE_REACH_MM,
-  DENSE_BONE_HU,
-  PRESET_ORDER,
-  THRESHOLD_PRESETS,
-  validateHuBand,
-  type ThresholdSettings,
-} from './thresholdPresets';
+import { BONE_EDGE_HU, PRESET_ORDER, THRESHOLD_PRESETS, validateHuBand } from './thresholdPresets';
 import styles from './StructuresPanel.module.css';
 
 const STAGE_LABEL: Record<SurfaceStage, string> = {
   'building-mask': 'Building HU mask',
-  'shape-filter': 'Keeping tube-shaped structures',
   filtering: 'Filtering mask',
   'marching-cubes': 'Running Marching Cubes',
   'building-mesh': 'Building mesh',
@@ -97,33 +87,22 @@ export function StructuresPanel({ volume }: { volume: CtVolume }) {
         </label>
       </div>
 
-      <FilterCheck
-        checked={threshold.tubularOnly}
-        disabled={generating}
-        onChange={(tubularOnly) =>
-          dispatch({ type: 'threshold-changed', changes: { tubularOnly } })
-        }
-        title="Keep tube-shaped structures only"
-        hint="Vessel filter: drops bone plates, enhancing organs and blobs that share the arterial HU range."
-      />
-      <FilterCheck
-        checked={threshold.excludeBoneEdges}
-        disabled={generating}
-        onChange={(excludeBoneEdges) =>
-          dispatch({ type: 'threshold-changed', changes: { excludeBoneEdges } })
-        }
-        title="Exclude bone and bone edges"
-        hint={`Removes bone (≥ ${DENSE_BONE_HU} HU, plus ≥ ${ATTACHED_BONE_HU} HU attached to it) and a ${BONE_MARGIN_MM} mm margin of blurred bone edge.`}
-      />
-      <FilterCheck
-        checked={threshold.requireDenseBone}
-        disabled={generating}
-        onChange={(requireDenseBone) =>
-          dispatch({ type: 'threshold-changed', changes: { requireDenseBone } })
-        }
-        title="Attached to dense bone only"
-        hint={`Keeps voxels within ${BONE_REACH_MM} mm of ≥ ${DENSE_BONE_HU} HU bone, so thin bone stays and contrast-filled vessels do not.`}
-      />
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={threshold.excludeBoneEdges}
+          disabled={generating}
+          onChange={(e) =>
+            dispatch({ type: 'threshold-changed', changes: { excludeBoneEdges: e.target.checked } })
+          }
+        />
+        <span>
+          Exclude bone edges
+          <span className={styles.hint}>
+            Drops voxels touching ≥ {BONE_EDGE_HU} HU (partial-volume shells around bone).
+          </span>
+        </span>
+      </label>
 
       <label className={styles.inline}>
         <span className={styles.label}>Remove specks smaller than</span>
@@ -251,33 +230,4 @@ function SurfaceSummary({
 function exportStl(mesh: SurfaceMesh) {
   const stl = buildBinaryStl(mesh);
   downloadBlob(new Blob([stl], { type: 'model/stl' }), stlFilename(mesh.presetId));
-}
-
-function FilterCheck({
-  checked,
-  disabled,
-  onChange,
-  title,
-  hint,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: ThresholdSettings['tubularOnly']) => void;
-  title: string;
-  hint: string;
-}) {
-  return (
-    <label className={styles.check}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span>
-        {title}
-        <span className={styles.hint}>{hint}</span>
-      </span>
-    </label>
-  );
 }

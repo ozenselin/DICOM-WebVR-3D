@@ -105,14 +105,9 @@ export interface ThresholdSettings {
   presetId: ThresholdPreset["id"];
   minimumHu: number;
   maximumHu: number;
-  excludeBoneEdges: boolean;        // remove bone (≥ 650 HU + attached ≥ 400 HU within 6 mm, marrow filled) and a 1.5 mm margin
-  tubularOnly: boolean;             // keep tube-shaped structures only (multi-scale Frangi vesselness)
-  requireDenseBone: boolean;        // keep band voxels connected to ≥ 650 HU within 6 mm; fill enclosed marrow
+  excludeBoneEdges: boolean;        // drop band voxels touching ≥ 650 HU (partial-volume guard)
   minimumComponentVoxels: number;   // remove 26-connected specks smaller than this; 0 = off
 }
-// Preset defaults: Arteries 150–650 HU, excludeBoneEdges + tubularOnly;
-// Bone ≥ 400 HU, requireDenseBone; Custom 100–300 HU, no shape filters. Speck filter 50 everywhere.
-// The surface is the iso-surface at minimumHu of the original HU, restricted to the mask (TRD Stage D).
 
 export interface SurfaceMesh {
   id: string;
@@ -334,8 +329,8 @@ Surface worker protocol (`src/workers/messages.ts`, M3):
 | Direction | Message | Notes |
 | --- | --- | --- |
 | main → worker | `{ type: "set-volume", jobId, volumeId, geometry, huData }` | `huData` is **copied** (the 2D viewer keeps its own); sent once per volume per worker. |
-| main → worker | `{ type: "extract-surface", jobId, volumeId, params: SurfaceRequestParams }` | `params` = band, label, colour, `excludeBone`, `tubularOnly`, `requireDenseBone` (booleans), `minimumComponentVoxels`. |
-| worker → main | `{ type: "surface-progress", jobId, stage }` | `stage`: `building-mask` · `shape-filter` (only with `tubularOnly`) · `filtering` · `marching-cubes` · `building-mesh`. |
+| main → worker | `{ type: "extract-surface", jobId, volumeId, params: SurfaceRequestParams }` | `params` = band, label, colour, `excludeNeighboursAtOrAboveHu` (number \| null), `minimumComponentVoxels`. |
+| worker → main | `{ type: "surface-progress", jobId, stage }` | `stage`: `building-mask` · `filtering` · `marching-cubes` · `building-mesh`. |
 | worker → main | `{ type: "extract-surface-result", jobId, result }` | `result = { ok: true; mesh: SurfaceMesh } \| { ok: false; kind: "invalid-band" \| "empty-mask" \| "failed"; message }`; mesh buffers are transferred. |
 | worker → main | `{ type: "worker-failure", jobId, message }` | Unexpected exception. |
 
