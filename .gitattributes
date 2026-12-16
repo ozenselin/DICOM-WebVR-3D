@@ -1,0 +1,10 @@
+# Files left out of the submission archive (`npm run package`, which uses
+# `git archive`). They stay in the repository but are not sent: presentation
+# speaker notes, the demo script and any recorded video.
+docs/presentation/README.md export-ignore
+docs/presentation/slides-outline.md export-ignore
+docs/presentation/demo-script.md export-ignore
+docs/presentation/speaker-notes-* export-ignore
+*.mp4 export-ignore
+*.webm export-ignore
+.gitattributes export-ignore
