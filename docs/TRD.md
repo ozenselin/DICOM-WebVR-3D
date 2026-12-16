@@ -28,11 +28,11 @@ flowchart TD
 
 ### Trust boundary
 
-- All image files originate from a user-selected local ZIP (V1 supports ZIP import only; see PRD FR-01).
+- All image files originate from a user-selected local ZIP (V1 supports ZIP import only; see PRD FR-01), or, on the GitHub Pages build, from one of the two bundled CC0 synthetic sample ZIPs served from the app's own origin.
 - All parsing and processing occur in the browser.
-- The app contains no API client and no upload endpoint.
+- The app contains no API client and no upload endpoint. Its only network request is a same-origin GET of a bundled sample ZIP (`src/features/dicom-import/bundledSamples.ts`), sent without credentials and only when the user clicks a sample.
 - The local Vite server is a development server only; it does not receive DICOM uploads.
-- Sample data is downloaded manually before the demonstration and then loaded from disk.
+- Sample data is downloaded manually before the demonstration and then loaded from disk; the GitHub Pages build also offers the two CC0 phantoms as one-click samples (§10).
 
 ## 2. Technology stack
 
@@ -223,7 +223,7 @@ Implementation notes (M6, `src/features/case-context/`, `src/features/export/`):
 Measured controls (M7, reference machine; see the tracker's benchmark log):
 
 - Repeated import → generate both surfaces → Clear Case cycles (e2e `cleanup.spec.ts`, 5 cycles) are measured as JS heap plus ArrayBuffer backing stores after a forced GC (CDP `Runtime.getHeapUsage`). On the dev server the figures are about 7 MB at the welcome screen, about 71 MB loaded and about 17 MB after each clear. The difference to the baseline is a fixed, one-time amount (the same byte count after the first and second clear: the lazily loaded viewer and browser-side caches), not case data. Growth across cycles stays under 1 MB. All workers are terminated and no canvas remains after each clear.
-- Static network guard (`tests/integration/noNetwork.test.ts`): no network API or remote URL in `src/`, and none in `dist/` after a build. Only inert XML-namespace, React error-doc and licence-credit strings are allowed. The Vite modulepreload polyfill (the bundle's only `fetch`, for same-origin chunks) is disabled because Chrome/Edge support modulepreload natively. At runtime, the demo-path spec aborts and fails on any request to a non-local origin, and every other e2e spec records such requests.
+- Static network guard (`tests/integration/noNetwork.test.ts`): no network API or remote URL in `src/`, and none in `dist/` after a build. Only inert XML-namespace, React error-doc and licence-credit strings are allowed. The one exception is the bundled-sample loader: exactly one `fetch` in the bundle, built from the Vite base path and `samples/` (checked in source and in `dist/`). The Vite modulepreload polyfill (the bundle's only `fetch`, for same-origin chunks) is disabled because Chrome/Edge support modulepreload natively. At runtime, the demo-path spec aborts and fails on any request to a non-local origin, and every other e2e spec records such requests.
 
 ## 8. Application state and persistence
 
@@ -257,7 +257,7 @@ There is no backend and no database in V1. The app uses in-memory React state pl
 ### Local end-to-end tests (Playwright)
 
 - Launch the local Vite app.
-- Load the primary synthetic dataset fixture (the dataset ZIP may be available locally to the test through a path configured in the test environment; do not put it into a public deployment bundle).
+- Load the primary synthetic dataset fixture (the dataset ZIP may be available locally to the test through a path configured in the test environment; do not commit it; the GitHub Pages build downloads the CC0 ZIPs itself, see §10).
 - Assert study summary, slice navigation, mesh generation, surface visibility, clipping control, landmark creation, measurement readout, and export triggers.
 - Assert an unsupported file produces a friendly error.
 - Assert no application network requests are made for patient/image uploads.
@@ -286,11 +286,11 @@ npm run test:e2e:prod   # build, then the hook-free e2e specs against `vite prev
 npm run benchmark       # build, then the opt-in benchmark (T-033); BENCHMARK_OUT=<file> saves JSON
 ```
 
-E2e layout (M7). `playwright.config.ts` runs every spec on the dev server, including the pixel/scene checks that use the development-only `window.__dicomWebvrScene` hook. `playwright.preview.config.ts` runs the specs that need no hook against the production build, serially: workbench, surfaces, exports, import errors, cleanup, demo path and benchmark. The local fixtures come from `DICOM_PRIMARY_ZIP` / `DICOM_SECONDARY_ZIP` (default `sample-data/`). Specs that need a missing fixture are skipped. The import-error specs build their synthetic ZIPs in memory and always run.
+E2e layout (M7). `playwright.config.ts` runs every spec on the dev server, including the pixel/scene checks that use the development-only `window.__dicomWebvrScene` hook. `playwright.preview.config.ts` runs the specs that need no hook against the production build, serially: workbench, surfaces, exports, import errors, cleanup, demo path, bundled samples (when `public/samples/` holds the ZIPs) and benchmark. The local fixtures come from `DICOM_PRIMARY_ZIP` / `DICOM_SECONDARY_ZIP` (default `sample-data/`). Specs that need a missing fixture are skipped. The import-error specs build their synthetic ZIPs in memory and always run.
 
 `npm run dev` should bind to localhost for local development. Do not expose the dev server to the public network for the course demo. `npm run preview` is for checking the static production build locally, not for deploying it.
 
-Static hosting (GitHub Pages). `.github/workflows/deploy-pages.yml` runs typecheck, lint and unit tests on every push to `main`, builds with `BASE_PATH=/<repo>/` (Vite `base`; default `/` for dev, preview and tests) and publishes `dist/` to GitHub Pages. The hosted copy is the same static bundle: no backend, upload, telemetry or third-party request; DICOM ZIPs are opened from the visitor's own disk and processed in their browser. No sample data is in the repository or the bundle, so visitors bring their own synthetic ZIP.
+Static hosting (GitHub Pages). `.github/workflows/deploy-pages.yml` runs typecheck, lint and unit tests on every push to `main`, builds with `BASE_PATH=/<repo>/` (Vite `base`; default `/` for dev, preview and tests) and publishes `dist/` to GitHub Pages. The hosted copy is the same static bundle: no backend, upload, telemetry or third-party request; DICOM ZIPs are opened from the visitor's own disk and processed in their browser. Before the build the workflow runs `npm run samples:fetch` (`scripts/fetch-samples.sh`). This downloads the two CC0 phantoms from the original source into `public/samples/` (ignored by Git) and fails if a SHA-256 differs from the pinned value. Vite lists the ZIPs present in `__BUNDLED_SAMPLES__`, and the welcome screen shows one-click buttons only for those, so a build without them looks as before. Visitors can still open their own ZIP. `bundledSamples.spec.ts` (production e2e) checks both samples when they are present.
 
 ## 11. Suggested repository structure
 

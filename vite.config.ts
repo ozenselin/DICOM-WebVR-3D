@@ -1,13 +1,25 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { existsSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Static hosting under a sub-path (GitHub Pages project site: `/<repo>/`) sets
 // BASE_PATH at build time. Local dev, preview and tests use the default `/`.
 const base = process.env.BASE_PATH ?? '/';
 
+// Synthetic CC0 sample ZIPs that `npm run samples:fetch` placed in public/samples/
+// (never in Git). The welcome screen offers one-click buttons only for these.
+const samplesDir = fileURLToPath(new URL('./public/samples', import.meta.url));
+const bundledSamples = existsSync(samplesDir)
+  ? readdirSync(samplesDir).filter((name) => name.endsWith('.zip'))
+  : [];
+
 export default defineConfig({
   base,
+  define: {
+    __BUNDLED_SAMPLES__: JSON.stringify(bundledSamples),
+  },
   plugins: [react()],
   server: {
     // Local development only: never expose the dev server to the network (TRD §10).

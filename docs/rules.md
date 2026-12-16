@@ -126,6 +126,7 @@ npm run build
 - Export only when the user explicitly clicks an export control.
 - Release object URLs and dispose geometry/materials/renderers/workers on clear/unmount.
 - Keep sample ZIPs out of Git; `.gitignore` must exclude local `sample-data/` contents.
+- Exception for the GitHub Pages build only: the two CC0 synthetic phantoms may be published next to the app. `npm run samples:fetch` downloads them from the original source at build time with pinned SHA-256 hashes, so they are never committed. The app may request only these same-origin `samples/*.zip` files (`bundledSamples.ts`, the single allowed network request; enforced by `tests/integration/noNetwork.test.ts`).
 
 ## 11. Required response format for coding-agent tasks
 

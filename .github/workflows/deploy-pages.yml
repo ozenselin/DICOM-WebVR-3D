@@ -1,7 +1,8 @@
 # Builds the static app and publishes it to GitHub Pages.
 # The site is static files only: DICOM ZIPs are still opened and processed in the
-# visitor's browser; there is no backend, upload or telemetry. No sample data is
-# in the repository or the bundle.
+# visitor's browser; there is no backend, upload or telemetry. The two synthetic
+# CC0 sample ZIPs are downloaded at build time (never committed) and published
+# next to the app, so a demo can open them without choosing a file.
 name: Deploy to GitHub Pages
 
 on:
@@ -31,6 +32,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
+      - name: Download the CC0 sample ZIPs (pinned SHA-256; not in Git)
+        run: npm run samples:fetch
       - name: Build for the project sub-path
         run: npm run build
         env:

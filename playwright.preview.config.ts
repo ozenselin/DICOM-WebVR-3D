@@ -19,6 +19,7 @@ export default defineConfig({
     'importErrors.spec.ts',
     'cleanup.spec.ts',
     'demoPath.spec.ts',
+    'bundledSamples.spec.ts',
     'benchmark.spec.ts',
     'capture.spec.ts',
   ],

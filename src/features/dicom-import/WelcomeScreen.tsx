@@ -7,6 +7,7 @@ import { StageProgress } from '../../components/StageProgress';
 import type { ImportStage } from '../../types/import';
 import { isWebGl2Available } from '../../utils/browserSupport';
 import { checkWorkerSupport, type WorkerSupportStatus } from '../../workers/workerSupport';
+import { availableSamples, loadBundledSample, type BundledSample } from './bundledSamples';
 import styles from './WelcomeScreen.module.css';
 
 const SUPPORT_LABEL: Record<WorkerSupportStatus, string> = {
@@ -22,7 +23,10 @@ export function WelcomeScreen() {
   const [dragOver, setDragOver] = useState(false);
   const [workerStatus, setWorkerStatus] = useState<WorkerSupportStatus>('checking');
   const [webGl2] = useState(isWebGl2Available);
-  const busy = IMPORT_STAGES.includes(state.importStatus as ImportStage);
+  const [samples] = useState(availableSamples);
+  const [loadingSample, setLoadingSample] = useState<string | null>(null);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const busy = IMPORT_STAGES.includes(state.importStatus as ImportStage) || loadingSample !== null;
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +39,26 @@ export function WelcomeScreen() {
   }, []);
 
   const startImport = (file: File | undefined) => {
-    if (file && !busy) void importer.importFile(file);
+    if (file && !busy) {
+      setSampleError(null);
+      void importer.importFile(file);
+    }
+  };
+
+  const openSample = async (sample: BundledSample) => {
+    if (busy) return;
+    setSampleError(null);
+    setLoadingSample(sample.fileName);
+    let file: File;
+    try {
+      file = await loadBundledSample(sample);
+    } catch (error) {
+      setSampleError(error instanceof Error ? error.message : 'The sample could not be loaded.');
+      return;
+    } finally {
+      setLoadingSample(null);
+    }
+    void importer.importFile(file);
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -87,6 +110,39 @@ export function WelcomeScreen() {
           Files stay on this computer.
         </p>
       </div>
+
+      {samples.length > 0 && (
+        <section className={styles.samples} aria-labelledby="samples-heading">
+          <h2 id="samples-heading" className={styles.samplesTitle}>
+            Or open a bundled synthetic sample
+          </h2>
+          <div className={styles.sampleList}>
+            {samples.map((sample) => (
+              <button
+                key={sample.fileName}
+                type="button"
+                className={styles.sampleCard}
+                disabled={busy}
+                data-testid="bundled-sample"
+                onClick={() => void openSample(sample)}
+              >
+                <span className={styles.sampleLabel}>{sample.label}</span>
+                <span className={styles.sampleDetail}>
+                  {loadingSample === sample.fileName ? 'Loading sample…' : sample.detail}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className={styles.samplesNote}>
+            CC0 synthetic phantoms (Innerscene), served with this page; no real patient data.
+          </p>
+          {sampleError && (
+            <p className={styles.warning} role="alert">
+              {sampleError} Choose a ZIP from your computer instead.
+            </p>
+          )}
+        </section>
+      )}
 
       {busy && (
         <div className={styles.progressRow}>

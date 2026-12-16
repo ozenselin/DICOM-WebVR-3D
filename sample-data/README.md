@@ -50,6 +50,17 @@ Expected series (verified 2026-12-16 with pydicom 3.0.2):
 - `IM0001` has the highest position.
 - Series description: `Chest abdomen arterial phase, axial 2.5 mm`
 
+## GitHub Pages samples
+
+`npm run samples:fetch` downloads the original (not Finder re-compressed) ZIPs from the direct-download links above into `public/samples/`, where they are ignored by Git. The GitHub Pages build then publishes them as one-click samples. Pinned SHA-256 values (upstream files, checked 2026-12-16):
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `CTA_HEAD_PHANTOM.zip` | 7,719,093 bytes | `1e2b2c7c42b94e37ff89f02d83335af3d286c518e60c34ad16a0ba23217054e5` |
+| `CT_CHEST_ABDOMEN_PHANTOM.zip` | 8,273,300 bytes | `ac4509e52fa61c2fc5c8083ffb21b224da546cabc9189e1f6a02f91e57be685d` |
+
+Both upstream ZIPs pass the fixture integration test (`DICOM_PRIMARY_ZIP` / `DICOM_SECONDARY_ZIP`). If the source changes a file, the script stops; review the new file, then update the hash in `scripts/fetch-samples.sh` and here.
+
 ## Tests
 
 The local-fixture integration test (`tests/integration/sampleFixtures.test.ts`) reads these ZIPs. Override the paths with `DICOM_PRIMARY_ZIP` / `DICOM_SECONDARY_ZIP`. When a ZIP is missing, its test is skipped, not failed, so a fresh clone still passes. Download the ZIPs from the links above to run them.
