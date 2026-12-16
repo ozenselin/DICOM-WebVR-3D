@@ -13,7 +13,9 @@ const params: SurfaceRequestParams = {
   colorHex: '#df788a',
   minimumHu: 250,
   maximumHu: 550,
-  excludeNeighboursAtOrAboveHu: null,
+  excludeBone: false,
+  tubularOnly: false,
+  requireDenseBone: false,
   minimumComponentVoxels: 0,
 };
 const volume = { id: 'vol-1', geometry: axialGeometry([12, 12, 12]), huData: sphereVolume(12, 4) };

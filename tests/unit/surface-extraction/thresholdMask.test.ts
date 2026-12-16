@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildIsoField,
   buildPaddedMask,
+  padMask,
   removeSmallComponents,
 } from '../../../src/features/surface-extraction/thresholdMask';
 
@@ -35,32 +37,9 @@ describe('buildPaddedMask', () => {
     expect(mask.insideVoxelCount).toBe(2);
   });
 
-  it('excludes band voxels touching a voxel at or above the edge HU (26-neighbourhood)', () => {
-    // 4 × 4 × 1 slice: a bone voxel at (0,0); band voxels at (1,1) diagonal and (3,3) far.
-    const hu = new Float32Array(16).fill(-1000);
-    hu[0] = 700;
-    hu[1 + 4 * 1] = 400;
-    hu[3 + 4 * 3] = 400;
-    const mask = buildPaddedMask(
-      hu,
-      [4, 4, 1],
-      { minimumHu: 250, maximumHu: 550 },
-      { excludeNeighboursAtOrAboveHu: 650 },
-    );
-    expect(mask.insideVoxelCount).toBe(1);
-    expect(mask.excludedEdgeVoxelCount).toBe(1);
-    expect(mask.data[p(mask.dimensions, 3, 3, 0)]).toBe(1);
-    expect(mask.data[p(mask.dimensions, 1, 1, 0)]).toBe(0);
-  });
-
   it('never modifies the HU data', () => {
     const hu = new Float32Array([300, 700]);
-    buildPaddedMask(
-      hu,
-      [2, 1, 1],
-      { minimumHu: 250, maximumHu: 550 },
-      { excludeNeighboursAtOrAboveHu: 650 },
-    );
+    buildPaddedMask(hu, [2, 1, 1], { minimumHu: 250, maximumHu: 550 });
     expect(Array.from(hu)).toEqual([300, 700]);
   });
 
@@ -93,5 +72,47 @@ describe('removeSmallComponents', () => {
     hu[0 + 8] = 400; // (0,0,2)
     const mask = buildPaddedMask(hu, [2, 2, 3], { minimumHu: 250, maximumHu: 550 });
     expect(removeSmallComponents(mask, 3)).toEqual({ removedVoxelCount: 0, keptComponentCount: 1 });
+  });
+});
+
+describe('padMask', () => {
+  it('copies a mask into a zero-bordered grid and counts inside voxels', () => {
+    const mask = padMask(new Uint8Array([1, 0, 1, 1]), [2, 2, 1]);
+    expect(mask.dimensions).toEqual([4, 4, 3]);
+    expect(mask.insideVoxelCount).toBe(3);
+    expect(mask.data[p(mask.dimensions, 1, 0, 0)]).toBe(0);
+    expect(mask.data[p(mask.dimensions, 1, 1, 0)]).toBe(1);
+  });
+});
+
+describe('buildIsoField', () => {
+  const contour = 150;
+
+  it('puts mask voxels above the contour and everything else below it', () => {
+    // 4 × 1 × 1: [kept 300, excluded 300, below 100, kept-at-contour 150]
+    const hu = new Float32Array([300, 300, 100, 150]);
+    const mask = padMask(new Uint8Array([1, 0, 0, 1]), [4, 1, 1]);
+    const field = buildIsoField(hu, mask, contour);
+    const at = (x: number) => field[p(mask.dimensions, x, 0, 0)];
+    expect(at(0)).toBeGreaterThan(contour);
+    expect(at(1)).toBeLessThan(contour);
+    expect(at(2)).toBe(100); // natural edge keeps its HU
+    expect(at(3)).toBeGreaterThan(contour); // never exactly on the contour
+    // The border lies below the contour, so surfaces close.
+    expect(field[0]).toBeLessThan(contour);
+  });
+
+  it('keeps HU values at natural edges far from any cut', () => {
+    const n = 7;
+    const hu = new Float32Array(n).fill(0);
+    hu[3] = 400;
+    const mask = padMask(
+      new Uint8Array(n).map((_, i) => (i === 3 ? 1 : 0)),
+      [n, 1, 1],
+    );
+    const field = buildIsoField(hu, mask, contour);
+    expect(field[p(mask.dimensions, 2, 0, 0)]).toBe(0);
+    // Inside value is capped by the cut term (200 HU above the contour) but stays inside.
+    expect(field[p(mask.dimensions, 3, 0, 0)]).toBe(contour + 200);
   });
 });

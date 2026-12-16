@@ -1,6 +1,12 @@
 /**
- * HU band presets (TRD §6 Stage D). Initial teaching values for the supplied
- * synthetic phantoms, not validated tissue classifiers; always adjustable.
+ * HU band presets (TRD §6 Stage D). Teaching values, not validated tissue
+ * classifiers; always adjustable. The iso-surface is taken at the lower
+ * bound, so it sits between voxels where the HU crosses it.
+ *
+ * - Arteries: contrast-filled blood (≈ 150–600 HU in CTA) that is tube-shaped
+ *   and not part of, or touching, bone.
+ * - Bone: ≥ 400 HU tissue connected to dense bone (≥ 650 HU), so thin bone
+ *   (orbit, sinus walls) is kept while free contrast-filled vessels are not.
  */
 
 export type ThresholdPresetId = 'bone' | 'arteries' | 'custom';
@@ -19,11 +25,11 @@ export const THRESHOLD_PRESETS: Record<ThresholdPresetId, ThresholdPreset> = {
   arteries: {
     id: 'arteries',
     label: 'Arteries',
-    minimumHu: 250,
-    maximumHu: 550,
+    minimumHu: 150,
+    maximumHu: 650,
     colorHex: '#df788a',
   },
-  bone: { id: 'bone', label: 'Bone', minimumHu: 650, maximumHu: Infinity, colorHex: '#dde5ee' },
+  bone: { id: 'bone', label: 'Bone', minimumHu: 400, maximumHu: Infinity, colorHex: '#dde5ee' },
   custom: { id: 'custom', label: 'Custom', minimumHu: 100, maximumHu: 300, colorHex: '#55c6d6' },
 };
 
@@ -42,15 +48,25 @@ export function validateHuBand({ minimumHu, maximumHu }: HuBand): string | null 
   return null;
 }
 
-/** HU at which the optional partial-volume guard treats a neighbour as bone. */
-export const BONE_EDGE_HU = THRESHOLD_PRESETS.bone.minimumHu;
+/** Smoothed HU at or above which tissue is certainly bone (cortical bone). */
+export const DENSE_BONE_HU = 650;
+/** Smoothed HU down to which tissue connected to dense bone still counts as bone. */
+export const ATTACHED_BONE_HU = 400;
+/** How far (mm, through connected voxels) bone may extend from dense bone. */
+export const BONE_REACH_MM = 6;
+/** Partial-volume margin (mm) around bone that the bone exclusion also removes. */
+export const BONE_MARGIN_MM = 1.5;
 export const DEFAULT_MINIMUM_COMPONENT_VOXELS = 50;
 
 /** Editable threshold controls (schema.md §6 `threshold`). */
 export interface ThresholdSettings extends HuBand {
   presetId: ThresholdPresetId;
-  /** Exclude band voxels touching ≥ BONE_EDGE_HU (partial-volume bone edges). */
+  /** Exclude bone (dense bone plus attached ≥ ATTACHED_BONE_HU tissue) and a partial-volume margin. */
   excludeBoneEdges: boolean;
+  /** Keep only tube-shaped structures (multi-scale vesselness). */
+  tubularOnly: boolean;
+  /** Keep only band voxels connected to dense bone (≥ DENSE_BONE_HU) within BONE_REACH_MM. */
+  requireDenseBone: boolean;
   /** Remove connected specks smaller than this many voxels; 0 disables. */
   minimumComponentVoxels: number;
 }
@@ -62,6 +78,8 @@ export function thresholdSettingsFor(presetId: ThresholdPresetId): ThresholdSett
     minimumHu: preset.minimumHu,
     maximumHu: preset.maximumHu,
     excludeBoneEdges: presetId === 'arteries',
+    tubularOnly: presetId === 'arteries',
+    requireDenseBone: presetId === 'bone',
     minimumComponentVoxels: DEFAULT_MINIMUM_COMPONENT_VOXELS,
   };
 }

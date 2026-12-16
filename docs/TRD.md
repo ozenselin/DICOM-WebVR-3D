@@ -160,23 +160,39 @@ The exact DICOM CT transformation is `output = stored value × Rescale Slope + R
 
 - Run thresholding in a worker. Build a `Uint8Array` mask with inside/outside values.
 - Presets are initial teaching values, not validated tissue classifiers:
-  - Bone: approximately 650 HU to maximum supported HU.
-  - Contrast-enhanced arterial band: approximately 250–550 HU for the supplied synthetic head phantom.
+  - Bone: ≥ 400 HU tissue connected to dense bone (≥ 650 HU), with enclosed marrow filled.
+  - Contrast-enhanced arteries: 150–650 HU, tube-shaped, not part of or touching bone.
   - Custom: user-defined lower and upper HU bounds.
 - Treat presets as adjustable because HU appearance depends on acquisition and contrast timing.
-- Create `vtkImageData` with dimensions, spacing, origin, and scalar mask. Run `vtkImageMarchingCubes` at the mask boundary (e.g. 0.5).
+- Create `vtkImageData` with dimensions, spacing, origin and a scalar field. Run `vtkImageMarchingCubes` at the lower HU bound (see "Iso field" below).
 - Convert vtk.js PolyData points and polygon indices to typed arrays suitable for Three.js `BufferGeometry`.
 - Apply the volume's spatial transform, compute/normalize normals, calculate bounds, and reject empty/degenerate output.
 - The `vtk.js` algorithm is used only for surface extraction; Three.js owns the visible scene and controls.
 
-Implementation notes (M3, `src/features/surface-extraction/`):
+Implementation notes (M3, revised 2026-12-16; `src/features/surface-extraction/`):
 
-- **Padding:** the mask has a one-voxel zero border so structures touching the scan edge still give closed surfaces.
-- **Local frame:** `vtkImageMarchingCubes` runs with origin 0, the volume spacing and identity direction (`computeNormals: false`, `mergePoints: true`, contour 0.5). `surfaceMesh.ts` then applies the LPS affine itself (padded grid point i ↔ voxel i − 1), so vtk.js direction handling never matters. Normals are area-weighted from triangle winding and verified to point outward (sphere test); a left-handed frame flips the winding.
-- **Partial-volume guard (measured on the primary phantom):** blurred bone edges pass through 250–550 HU. Without a guard, 159 413 of 174 848 voxels (91 %) in the arterial band touch a ≥ 650 HU voxel, and the "Arteries" surface is mostly thin shells around the skull. Option `Exclude bone edges` (default on for Arteries only) drops band voxels with any 26-neighbour ≥ 650 HU. Option `Remove specks smaller than N voxels` (default 50) removes small 26-connected components. Both are shown in the UI. The surfaces stay labelled `Threshold-based surface`.
-- **Primary phantom results (defaults):** Arteries 14 875 voxels (≈ 12 mL), 15 components, ≈ 48 k triangles; Bone 708 264 voxels, ≈ 804 k triangles. In Node, each surface takes about 1 s; the browser runs it in the worker with no main-thread long task (e2e).
-- **Bundles:** only the surface worker imports vtk.js (`extractSurface.ts`). The UI imports types and helpers from the vtk-free `surfaceParams.ts`. Main bundle ≈ 249 kB; surface worker ≈ 155 kB. `vtkImageMarchingCubes` calls `console.time("mcubes")`, which prints only a duration.
-- **Cancellation:** terminating the worker is the only way to stop a running Marching Cubes pass. The protocol is in schema.md §6.
+- **Why a plain HU band is not enough (measured on both CC0 phantoms).** Thin bone and the blurred edge of bone fall in the arterial HU range through partial volume: on the head phantom, cortical-bone profiles ramp 186 → 819 HU across one voxel, and the sinus and orbital walls sit at 400–700 HU. Small vessels peak at only ≈ 250 HU (large ones plateau near 360 HU), so the old 250 HU lower bound broke the vessel tree into specks. On the chest phantom (1.5 mm pixels, 2.5 mm slices), the rib and vertebral cortex is 400–950 HU, marrow is ≈ 215–330 HU, and the arterial-phase kidney cortex is ≈ 180 HU. A plain 150–650 HU band therefore contains about 25 times more voxels than the final Arteries mask on the head phantom (307 209 vs 12 581), and on the chest phantom mostly ribs, vertebrae and kidneys.
+- **Pipeline** (`structureMask.ts`, all filters optional and shown in the UI):
+  1. **HU band** on the original HU (no smoothing, which would erase thin cortex at coarse slice spacing).
+  2. **Bone, attached to dense bone** (`requireDenseBone`, Bone default). Band voxels are reached from ≥ 650 HU voxels through band voxels within 6 mm (26-connected geodesic growth). Thin bone is kept; free contrast-filled vessels, which never reach cortical density, are not. Enclosed marrow is then filled slice by slice (morphological closing with a 1-voxel in-plane bridge for broken cortex; holes ≤ 2 500 mm² with mean ≥ 80 HU). The brain is too large to qualify, and the spinal canal and foramina are fluid, so neither is filled.
+  3. **Bone exclusion** (`excludeBone`, Arteries default). The same bone (≥ 650 HU, grown through ≥ 400 HU within 6 mm), dilated by a 1.5 mm partial-volume margin, with enclosed marrow filled, is removed from the band.
+  4. **Vessel filter** (`tubularOnly`, Arteries default). Multi-scale Frangi vesselness for bright tubes (Frangi et al., MICCAI 1998) at σ = 0.9, 1.4, 2.2, 3.5 and 5.5 mm. Each scale is evaluated on a block-averaged copy, so σ spans at least 1.2 voxels and wide vessels cost little. The Hessian is interpolated trilinearly. Parameters are α = 0.5, β = 0.35 and c = 120 HU. A centredness weight exp(−ρ²/2γ²), with ρ = |σ∇I| / |σ²λ_max| and γ = 0.5, suppresses the flanks of blobs and plates, which otherwise mimic tubes. Voxels scoring above 0.08 seed vessels. Each seed then grows through the band by about its best scale, which restores the full cross-section. Bone-zone voxels are replaced by soft-tissue values first, so bone neither creates nor masks a response. Tuning, done on both phantoms: with β = 0.5 a uniform blob still scores ≈ 0.12; with c = 80 the renal cortex seeds vessels; with c = 150 small cerebral branches drop out.
+  5. **Speck filter:** 26-connected components smaller than N voxels (default 50).
+- **Iso field** (`buildIsoField`). Marching Cubes runs on a scalar field, not on the binary mask. Mask voxels lie above the contour (the lower HU bound) and all other voxels below it, so the surface encloses exactly the mask. At natural edges the field keeps the HU values, and the surface sits where the HU crosses the bound, between voxels, with no voxel staircase. Where a filter cut a structure (in-band voxels that are excluded), the field follows a blurred indicator of the excluded voxels (σ = 1 voxel). Cuts therefore end in rounded caps, not voxel-aligned blocks.
+- **Mesh smoothing:** 10 iterations of Taubin λ|μ smoothing (λ = 0.5, μ = −0.53) on the local-frame points remove aliasing ripples without shrinkage. A unit test checks the radius of a sphere.
+- **Padding:** the field has a one-voxel border below the contour, so structures touching the scan edge still give closed surfaces.
+- **Local frame:** `vtkImageMarchingCubes` runs with origin 0, the volume spacing and identity direction (`computeNormals: false`, `mergePoints: true`). `surfaceMesh.ts` then applies the LPS affine itself (padded grid point i ↔ voxel i − 1), so vtk.js direction handling never matters. Normals are area-weighted from triangle winding and verified to point outward (sphere test). A left-handed frame flips the winding.
+- **Contrast:** arteries are only bright on contrast-enhanced CT. When nearly no voxels are in the arterial band, the empty-result message says that a non-contrast scan cannot separate blood (≈ 40 HU) by HU.
+- **Results with defaults (Node, single thread):**
+
+  | Phantom | Arteries | Bone |
+  |---|---|---|
+  | Head | 12 581 voxels (10.2 mL), 34 k triangles, 2.6 s | 898 916 voxels, 709 k triangles, 2.0 s |
+  | Chest | 51 044 voxels, 73 k triangles, 2.3 s | 152 573 voxels, 328 k triangles, 1.4 s |
+
+  A 15 M-voxel volume takes 3.8 s (Arteries) and 3.1 s (Bone). Adding σ = 20 HU Gaussian noise to the head phantom changes the Arteries mask by < 1 %. The browser runs all of this in the worker, with no main-thread long task (e2e).
+- **Bundles:** only the surface worker imports vtk.js (`extractSurface.ts`). The UI imports types and helpers from the vtk-free `surfaceParams.ts`. `vtkImageMarchingCubes` calls `console.time("mcubes")`, which prints only a duration.
+- **Cancellation:** terminating the worker is the only way to stop a running pass. The protocol is in schema.md §6.
 
 ### Stage E — Viewer and measurements
 

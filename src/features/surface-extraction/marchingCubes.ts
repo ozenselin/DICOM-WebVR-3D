@@ -8,7 +8,6 @@ import vtkDataArray from '@kitware/vtk.js/Common/Core/DataArray';
 import vtkImageData from '@kitware/vtk.js/Common/DataModel/ImageData';
 import type { vtkPolyData } from '@kitware/vtk.js/Common/DataModel/PolyData';
 import vtkImageMarchingCubes from '@kitware/vtk.js/Filters/General/ImageMarchingCubes';
-import type { PaddedMask } from './thresholdMask';
 
 export interface LocalSurface {
   /** xyz triplets in the padded grid's local frame (mm; grid point (i,j,k) = (i·sx, j·sy, k·sz)). */
@@ -20,10 +19,18 @@ export interface LocalSurface {
 /** Iso-value between mask outside (0) and inside (1). */
 export const MASK_CONTOUR_VALUE = 0.5;
 
+/** A scalar grid with a one-voxel border (a 0/1 mask or an iso field from buildIsoField). */
+export interface PaddedGrid {
+  data: Uint8Array | Float32Array;
+  dimensions: readonly [number, number, number];
+}
+
 export function extractLocalSurface(
-  mask: PaddedMask,
+  grid: PaddedGrid,
   spacingMm: readonly [number, number, number],
+  contourValue = MASK_CONTOUR_VALUE,
 ): LocalSurface {
+  const mask = grid;
   const image = vtkImageData.newInstance();
   image.setDimensions([...mask.dimensions]);
   image.setSpacing([...spacingMm]);
@@ -31,11 +38,11 @@ export function extractLocalSurface(
   image
     .getPointData()
     .setScalars(
-      vtkDataArray.newInstance({ name: 'mask', numberOfComponents: 1, values: mask.data }),
+      vtkDataArray.newInstance({ name: 'field', numberOfComponents: 1, values: mask.data }),
     );
 
   const filter = vtkImageMarchingCubes.newInstance({
-    contourValue: MASK_CONTOUR_VALUE,
+    contourValue,
     computeNormals: false,
     mergePoints: true,
   });

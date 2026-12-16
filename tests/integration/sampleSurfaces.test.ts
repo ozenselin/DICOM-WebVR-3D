@@ -49,10 +49,12 @@ describe('primary phantom surfaces', () => {
       // Arteries stay below the skull vertex (they end at the circle of Willis).
       expect(arteries.boundsMm.max[2]).toBeLessThan(bone.boundsMm.max[2] - 30);
 
-      // The bone-edge guard removes the partial-volume shells that would otherwise dominate.
+      // Bone exclusion and the vessel filter remove the bone edges, thin bone
+      // and marrow that would otherwise dominate the arterial HU range.
       const unguarded = extractSurface(volume, {
         ...toSurfaceParams(thresholdSettingsFor('arteries')),
-        excludeNeighboursAtOrAboveHu: null,
+        excludeBone: false,
+        tubularOnly: false,
         minimumComponentVoxels: 0,
       });
       if (!unguarded.ok) throw new Error(unguarded.message);

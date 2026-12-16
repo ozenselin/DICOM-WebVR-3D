@@ -16,7 +16,9 @@ const params = (overrides: Partial<SurfaceRequestParams> = {}): SurfaceRequestPa
   colorHex: '#df788a',
   minimumHu: 250,
   maximumHu: 550,
-  excludeNeighboursAtOrAboveHu: null,
+  excludeBone: false,
+  tubularOnly: false,
+  requireDenseBone: false,
   minimumComponentVoxels: 0,
   ...overrides,
 });
@@ -54,10 +56,14 @@ describe('extractSurface', () => {
     const centre = [-10 + 7.5 * 0.5, -20 + 7.5 * 0.5, -30 + 7.5 * 2];
     for (let axis = 0; axis < 3; axis += 1) {
       const mid = (mesh.boundsMm.min[axis] + mesh.boundsMm.max[axis]) / 2;
-      expect(mid).toBeCloseTo(centre[axis], 5);
+      expect(mid).toBeCloseTo(centre[axis], 3);
     }
-    // Extent ≈ (2r) voxels; the iso-surface sits half a voxel beyond the last inside centre.
-    expect(mesh.boundsMm.max[2] - mesh.boundsMm.min[2]).toBeCloseTo(10 * 2, 0);
+    // The iso-surface sits where HU crosses the 250 HU contour between an inside
+    // (400) and outside (−1000) voxel: 150/1400 of a voxel beyond the last inside
+    // centre. Inside centres span 9 voxels along z → (9 + 2 × 0.107) × 2 mm ≈ 18.4 mm.
+    const extentZ = mesh.boundsMm.max[2] - mesh.boundsMm.min[2];
+    expect(extentZ).toBeGreaterThan(18);
+    expect(extentZ).toBeLessThan(19.5);
     expect(mesh.maskVolumeMm3).toBeCloseTo(mesh.maskVoxelCount * 0.5 * 0.5 * 2, 6);
   });
 
@@ -86,12 +92,20 @@ describe('toSurfaceParams / formatBand', () => {
       presetId: 'arteries',
       label: 'Arteries',
       colorHex: '#df788a',
-      minimumHu: 250,
-      maximumHu: 550,
-      excludeNeighboursAtOrAboveHu: 650,
+      minimumHu: 150,
+      maximumHu: 650,
+      excludeBone: true,
+      tubularOnly: true,
+      requireDenseBone: false,
       minimumComponentVoxels: 50,
     });
-    expect(toSurfaceParams(thresholdSettingsFor('bone')).excludeNeighboursAtOrAboveHu).toBeNull();
+    expect(toSurfaceParams(thresholdSettingsFor('bone'))).toMatchObject({
+      minimumHu: 400,
+      maximumHu: Infinity,
+      excludeBone: false,
+      tubularOnly: false,
+      requireDenseBone: true,
+    });
   });
 
   it('formats open and closed bands', () => {
