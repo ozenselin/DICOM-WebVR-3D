@@ -159,7 +159,14 @@ export function StructuresPanel({ volume }: { volume: CtVolume }) {
       {activeSurfaces.length > 0 && (
         <ul className={styles.surfaces} aria-label="Generated surfaces">
           {activeSurfaces.map((mesh) => (
-            <SurfaceSummary key={mesh.id} mesh={mesh} />
+            <SurfaceSummary
+              key={mesh.id}
+              mesh={mesh}
+              visible={!state.hiddenPresetIds.includes(mesh.presetId)}
+              onToggle={() =>
+                dispatch({ type: 'surface-visibility-toggled', presetId: mesh.presetId })
+              }
+            />
           ))}
         </ul>
       )}
@@ -167,7 +174,15 @@ export function StructuresPanel({ volume }: { volume: CtVolume }) {
   );
 }
 
-function SurfaceSummary({ mesh }: { mesh: SurfaceMesh }) {
+function SurfaceSummary({
+  mesh,
+  visible,
+  onToggle,
+}: {
+  mesh: SurfaceMesh;
+  visible: boolean;
+  onToggle: () => void;
+}) {
   const size = mesh.boundsMm.max.map((max, axis) => max - mesh.boundsMm.min[axis]);
   return (
     <li className={styles.surface} data-testid={`surface-${mesh.presetId}`}>
@@ -176,6 +191,10 @@ function SurfaceSummary({ mesh }: { mesh: SurfaceMesh }) {
         <span className={styles.surfaceName}>{mesh.label}</span>
         <span className={styles.badge}>Threshold-based surface</span>
       </div>
+      <label className={styles.visibility}>
+        <input type="checkbox" checked={visible} onChange={onToggle} />
+        Show {mesh.label} in 3D
+      </label>
       <dl className={styles.facts}>
         <dt>HU band</dt>
         <dd>{formatBand(mesh)}</dd>

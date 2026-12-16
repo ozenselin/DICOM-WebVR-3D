@@ -16,9 +16,23 @@ export default defineConfig({
     strictPort: true,
   },
   optimizeDeps: {
-    // Pre-bundle worker-only dependencies so the dev server does not re-optimise
-    // (and reload the page) the first time a worker imports them.
-    include: ['dicom-parser', 'fflate'],
+    // Pre-bundle dependencies that are only reached through workers or lazy
+    // chunks, so the dev server does not re-optimise (and reload the page) the
+    // first time they are imported.
+    include: [
+      'dicom-parser',
+      'fflate',
+      'three',
+      'three/examples/jsm/controls/OrbitControls.js',
+      '@kitware/vtk.js/Common/Core/DataArray',
+      '@kitware/vtk.js/Common/DataModel/ImageData',
+      '@kitware/vtk.js/Filters/General/ImageMarchingCubes',
+    ],
+  },
+  build: {
+    // The Three.js viewer is a lazily loaded chunk (~575 kB) served from the
+    // local machine; the initial bundle stays ~250 kB.
+    chunkSizeWarningLimit: 700,
   },
   worker: {
     // Module workers, created with `new Worker(new URL('./x.worker.ts', import.meta.url), { type: 'module' })`.

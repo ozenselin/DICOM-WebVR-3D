@@ -186,6 +186,15 @@ Implementation notes (M3, `src/features/surface-extraction/`):
 - Landmark placement: map the clicked pixel plus slice index through the volume affine to patient/world coordinates.
 - Distance: calculate the straight-line Euclidean distance in world millimetres between selected landmarks. Label it `Landmark distance`, not `tumour-vessel clearance`.
 
+Implementation notes (M4, `src/features/viewer-3d/`):
+
+- `SceneController` (plain Three.js, no React) owns the scene, a `PerspectiveCamera` (35°), ambient light plus a camera-attached directional head-light, `OrbitControls` (left-drag orbit, wheel zoom, right-drag pan, damping off), a subdued `GridHelper` below the volume, and a bottom-left orientation inset (arrows and letters L / S / A, rotated with the camera).
+- One `Mesh` per `SurfaceMesh`. `BufferGeometry` uses the worker's LPS position, normal and index arrays without copying; `MeshStandardMaterial` is double-sided (ready for clipping in M5). The model group applies the single LPS → scene transform (schema.md §5).
+- Frames render only on demand: on control changes, resize, or surface/visibility changes. There is no animation loop. Reset view (button or double-click) restores the anterior framing of the whole volume.
+- Removing or regenerating a surface disposes its geometry and material. `dispose()` (on workbench unmount: Clear Case or a new import) releases all surfaces, the grid, the inset textures and the controls, then calls `renderer.dispose()` and `forceContextLoss()`. e2e checks that `renderer.info.memory` stays constant across regenerations and that a second import renders correctly.
+- `Viewport3D` is loaded lazily (`React.lazy`), so Three.js (~575 kB) is not in the initial bundle (~250 kB). In development only, it exposes `window.__dicomWebvrScene` (scene counts, GPU memory counts, and a pixel sample read with `readPixels` straight after a render) for the e2e suite. The hook carries no patient data and does not exist in production builds.
+- Layout: the app shell's main row is `minmax(0, 1fr)` and its children have explicit grid rows. Without this, the hidden desktop notice shifted auto-placement, and the workbench grew with the side-panel content, resizing the 3D canvas.
+
 ## 7. Performance and memory controls
 
 - V1 maximum compressed ZIP: 200 MB.

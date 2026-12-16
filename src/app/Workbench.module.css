@@ -1,6 +1,8 @@
 .workbench {
   display: grid;
   grid-template-columns: minmax(340px, 400px) 1fr var(--side-panel-width);
+  /* One row fixed to the available height: side panels scroll, the 3D canvas stays stable. */
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-3);
   height: 100%;
   min-height: 0;
@@ -28,19 +30,12 @@
 .viewport3d {
   display: grid;
   place-items: center;
+  min-width: 520px;
+  min-height: 0;
+  overflow: hidden;
   border: var(--border);
   border-radius: var(--radius-shell);
   background: var(--color-viewport-3d);
-}
-
-.placeholder {
-  max-width: 360px;
-  text-align: center;
-}
-
-.placeholderTitle {
-  margin: 0 0 var(--space-2);
-  font-weight: 600;
 }
 
 .placeholderText {

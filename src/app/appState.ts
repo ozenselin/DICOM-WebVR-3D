@@ -43,6 +43,8 @@ export interface AppState {
   /** At most one surface per preset; regenerating replaces it. */
   activeSurfaces: SurfaceMesh[];
   surfaceStatus: SurfaceStatus;
+  /** Presets whose surface is hidden in the 3D view (visibility is display-only). */
+  hiddenPresetIds: ThresholdPresetId[];
 }
 
 export const initialAppState: AppState = {
@@ -57,6 +59,7 @@ export const initialAppState: AppState = {
   threshold: DEFAULT_THRESHOLD,
   activeSurfaces: [],
   surfaceStatus: { state: 'idle' },
+  hiddenPresetIds: [],
 };
 
 export type AppAction =
@@ -83,6 +86,7 @@ export type AppAction =
   | { type: 'surface-ready'; mesh: SurfaceMesh }
   | { type: 'surface-failed'; kind: 'empty' | 'error'; message: string }
   | { type: 'surface-cancelled' }
+  | { type: 'surface-visibility-toggled'; presetId: ThresholdPresetId }
   | { type: 'case-cleared' };
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -118,6 +122,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         activeVolume: action.volume,
         activeSurfaces: [],
         surfaceStatus: { state: 'idle' },
+        hiddenPresetIds: [],
         selectedSeriesUid: action.volume.seriesInstanceUid,
         selectedSliceIndex: Math.floor(sliceCount / 2),
       };
@@ -155,12 +160,21 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ...state,
         activeSurfaces: [...others, action.mesh],
         surfaceStatus: { state: 'idle' },
+        // A freshly generated surface is shown.
+        hiddenPresetIds: state.hiddenPresetIds.filter((id) => id !== action.mesh.presetId),
       };
     }
     case 'surface-failed':
       return { ...state, surfaceStatus: { state: action.kind, message: action.message } };
     case 'surface-cancelled':
       return { ...state, surfaceStatus: { state: 'idle' } };
+    case 'surface-visibility-toggled':
+      return {
+        ...state,
+        hiddenPresetIds: state.hiddenPresetIds.includes(action.presetId)
+          ? state.hiddenPresetIds.filter((id) => id !== action.presetId)
+          : [...state.hiddenPresetIds, action.presetId],
+      };
     case 'case-cleared':
       return initialAppState;
   }

@@ -75,7 +75,8 @@ test('Arteries and Bone presets generate distinct surfaces without blocking the 
   expect(boneTriangles).toBeGreaterThan(5 * arteryTriangles);
   await expect(page.getByTestId('surface-bone')).toContainText('650 HU and above');
   await expect(page.getByTestId('surface-arteries')).toContainText('250 to 550 HU');
-  await expect(page.getByTestId('viewport-3d-status')).toContainText('2 surfaces ready');
+  // The 3D viewport no longer shows its empty state (rendering itself: viewer3d.spec.ts).
+  await expect(page.getByTestId('viewport-3d-status')).toHaveCount(0);
 
   // No main-thread task approached the length of a generation (≈1 s each in the worker).
   expect(await longestTask(page)).toBeLessThan(200);

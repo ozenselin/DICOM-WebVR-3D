@@ -1,6 +1,6 @@
 .shell {
   display: grid;
-  grid-template-rows: var(--topbar-height) auto 1fr auto;
+  grid-template-rows: var(--topbar-height) auto minmax(0, 1fr) auto;
   height: 100%;
 }
 
@@ -34,6 +34,7 @@
 }
 
 .desktopOnly {
+  grid-row: 2;
   display: none;
   margin: 0;
   padding: var(--space-2) var(--space-4);
@@ -50,11 +51,14 @@
 }
 
 .main {
+  /* Explicit rows: the hidden desktop notice is not a grid item, so auto-placement would shift these. */
+  grid-row: 3;
   min-height: 0;
   overflow: auto;
 }
 
 .footer {
+  grid-row: 4;
   padding: var(--space-2) var(--space-4);
   border-top: var(--border);
   background: var(--color-panel);

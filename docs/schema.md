@@ -246,6 +246,8 @@ Volume assembly (M2, `src/utils/volumeGeometry.ts`) requires a regular, unsheare
 
 DICOM patient coordinates are LPS. Pick one explicit conversion into the Three.js scene coordinate convention (for example LPS to RAS, then scene axes). Put it in one tested utility and never apply additional unexplained sign flips in rendering components. All measurements must be calculated in one patient/world coordinate system before display.
 
+Chosen convention (M4, `src/features/viewer-3d/sceneCoordinates.ts`): scene `+x` = patient Left, `+y` = Superior, `+z` = Anterior, i.e. `scene = R · (p − c)` with `R = [[1,0,0],[0,0,1],[0,−1,0]]` (a proper rotation, det +1) and `c` = LPS centre of the volume (`volumeCentreLps`). Mesh arrays stay in LPS; only the model group's matrix (`lpsToSceneMatrix`) applies `R` and `c`. The default camera is on `+z` with `+y` up (anterior view: patient right on the viewer's left). `sceneToLps` is the inverse, for picking. Measurements are computed in LPS, never in scene units.
+
 ## 6. In-memory application state
 
 Suggested reducer state:
@@ -276,11 +278,12 @@ export interface AppState {
     | { state: "idle" }
     | { state: "generating"; presetId; label; minimumHu; maximumHu; stage: SurfaceStage | null }
     | { state: "empty" | "error"; message: string };
+  hiddenPresetIds: ThresholdPreset["id"][]; // display-only surface visibility (M4)
   clipping: { enabled: boolean; offset: number; normal: [number, number, number] };
 }
 ```
 
-Fields are added with their milestone; as of M3 `src/app/appState.ts` implements everything above except `landmarks`, `measurements`, `selectedLandmarkIds` and `clipping`. `activeSurfaces` holds at most one surface per preset (regenerating replaces it) and is cleared when a new volume loads.
+Fields are added with their milestone; as of M4 `src/app/appState.ts` implements everything above except `landmarks`, `measurements`, `selectedLandmarkIds` and `clipping`. `activeSurfaces` holds at most one surface per preset (regenerating replaces it) and is cleared when a new volume loads.
 
 Worker messages should be discriminated unions with a job ID so stale work can be ignored when a case is cleared or a new threshold request supersedes an old one.
 

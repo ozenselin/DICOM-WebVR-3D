@@ -195,6 +195,17 @@ describe('appReducer', () => {
       expect(state.activeSurfaces).toHaveLength(1);
     });
 
+    it('toggles visibility per preset and shows a regenerated surface again', () => {
+      let state = appReducer(withVolume(), { type: 'surface-ready', mesh: mesh('bone', 'b1') });
+      state = appReducer(state, { type: 'surface-visibility-toggled', presetId: 'bone' });
+      expect(state.hiddenPresetIds).toEqual(['bone']);
+      state = appReducer(state, { type: 'surface-visibility-toggled', presetId: 'bone' });
+      expect(state.hiddenPresetIds).toEqual([]);
+      state = appReducer(state, { type: 'surface-visibility-toggled', presetId: 'bone' });
+      state = appReducer(state, { type: 'surface-ready', mesh: mesh('bone', 'b2') });
+      expect(state.hiddenPresetIds).toEqual([]);
+    });
+
     it('a new volume clears surfaces', () => {
       let state = appReducer(withVolume(), { type: 'surface-ready', mesh: mesh('bone', 'b1') });
       state = appReducer(state, { type: 'volume-ready', volume: volume() });

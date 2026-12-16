@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { lazy, Suspense, useCallback } from 'react';
 import { AxialSliceViewer } from '../features/slice-viewer/AxialSliceViewer';
 import { StructuresPanel } from '../features/surface-extraction/StructuresPanel';
 import type { WindowLevel } from '../features/slice-viewer/windowLevel';
@@ -6,10 +6,15 @@ import type { CtVolume } from '../types/volume';
 import { useAppState } from './AppStateProvider';
 import styles from './Workbench.module.css';
 
+// Three.js is loaded only when the workbench opens (keeps the initial bundle small).
+const Viewport3D = lazy(() =>
+  import('../features/viewer-3d/Viewport3D').then((module) => ({ default: module.Viewport3D })),
+);
+
 const formatVector = (v: readonly number[]) => v.map((n) => n.toFixed(3)).join(', ');
 const formatMm = (v: readonly number[]) => v.map((n) => n.toFixed(2)).join(' × ');
 
-/** Screen C — Imaging workbench (design.md §3). 3D surfaces arrive in M3/M4. */
+/** Screen C — Imaging workbench (design.md §3, §6). */
 export function Workbench({ volume }: { volume: CtVolume }) {
   const { state, dispatch } = useAppState();
   const onSliceChange = useCallback(
@@ -42,27 +47,14 @@ export function Workbench({ volume }: { volume: CtVolume }) {
       </aside>
 
       <section className={styles.viewport3d} aria-label="3D view">
-        <div className={styles.placeholder} data-testid="viewport-3d-status">
-          {state.activeSurfaces.length === 0 ? (
-            <>
-              <p className={styles.placeholderTitle}>No surfaces generated yet</p>
-              <p className={styles.placeholderText}>
-                Choose a structure preset on the right and generate a threshold-based surface.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className={styles.placeholderTitle}>
-                {state.activeSurfaces.length} surface
-                {state.activeSurfaces.length === 1 ? '' : 's'} ready
-              </p>
-              <p className={styles.placeholderText}>
-                Interactive 3D rendering of these meshes is added in the next milestone (M4). Mesh
-                statistics are listed under Structures.
-              </p>
-            </>
-          )}
-        </div>
+        <Suspense fallback={<p className={styles.placeholderText}>Loading 3D viewer…</p>}>
+          <Viewport3D
+            geometry={geometry}
+            surfaces={state.activeSurfaces}
+            hiddenPresetIds={state.hiddenPresetIds}
+            surfaceStatus={state.surfaceStatus}
+          />
+        </Suspense>
       </section>
 
       <aside className={styles.panel} aria-label="Structures and volume information">
