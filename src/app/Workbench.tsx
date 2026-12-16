@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react';
+import { CaseContextPanel } from '../features/case-context/CaseContextPanel';
 import { LandmarksPanel } from '../features/measurement/LandmarksPanel';
 import {
   createLandmark,
@@ -104,6 +105,7 @@ export function Workbench({ volume }: { volume: CtVolume }) {
         <StructuresPanel volume={volume} />
         <ClippingPanel geometry={geometry} />
         <MeasurementPanel />
+        <CaseContextPanel />
         <h2 className={styles.panelTitle}>Volume</h2>
         <dl className={styles.facts} data-testid="volume-facts">
           <dt>Dimensions</dt>

@@ -322,6 +322,37 @@ export class SceneController {
     r.setViewport(0, 0, this.width, this.height);
   };
 
+  /**
+   * PNG of the current view with a notice band underneath (PRD §4). Renders and
+   * copies in the same task, so no preserveDrawingBuffer is needed. The PNG
+   * carries no text chunks or DICOM metadata (canvas encoding adds none).
+   */
+  exportPng(notice: string): Promise<Blob> {
+    if (this.disposed) return Promise.reject(new Error('The 3D view has been closed.'));
+    this.render();
+    const source = this.renderer.domElement;
+    const scale = source.width / this.width;
+    const band = Math.round(28 * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height + band;
+    const context = canvas.getContext('2d');
+    if (!context) return Promise.reject(new Error('PNG export is not available in this browser.'));
+    context.drawImage(source, 0, 0);
+    context.fillStyle = '#111b26';
+    context.fillRect(0, source.height, canvas.width, band);
+    context.fillStyle = '#e9b66b';
+    context.font = `600 ${Math.round(13 * scale)}px system-ui, sans-serif`;
+    context.textBaseline = 'middle';
+    context.fillText(notice, Math.round(12 * scale), source.height + band / 2);
+    return new Promise((resolve, reject) =>
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('PNG encoding failed.'))),
+        'image/png',
+      ),
+    );
+  }
+
   stats(): SceneStats {
     let visible = 0;
     let triangles = 0;

@@ -202,6 +202,13 @@ Implementation notes (M5, `src/features/viewer-3d/clipping.ts`, `src/features/me
 - Distance: a new landmark is auto-selected (the newest two are kept), so placing two points gives a distance at once. The distance is derived from LPS coordinates (`measurementForSelection`), never from scene units or screen pixels. It is unchanged by camera movement (checked in e2e), and the right panel labels it as a manual straight-line distance, not an automated or clinical measurement. A dashed line with a midpoint label joins the pair in 3D.
 - Bundling: `sceneCoordinates.ts` must stay free of three (the panels import it). The Three.js `Matrix4` form lives in `sceneMatrix.ts`.
 
+Implementation notes (M6, `src/features/case-context/`, `src/features/export/`):
+
+- Case context: bundled JSON validated at load (schema.md §3). The top bar shows the synthetic alias; the right panel shows a read-only Case context section headed `Synthetic data — demonstration only`, with fictional case fields and the mock medication table. It is isolated from the imaging pipeline.
+- PNG export (`SceneController.exportPng`): renders and copies the WebGL canvas into a 2D canvas in the same task, so `preserveDrawingBuffer` stays off. It adds the academic notice band and encodes with `canvas.toBlob`. HTML overlays (hint, status chips) are not included; the orientation inset is.
+- STL export: a small binary writer (`stl.ts`, no exporter dependency) works directly on the stored LPS mesh arrays, so the scene transform never leaks into the file. File size is 84 + 50 × triangles bytes (Bone, ~804 k triangles, ≈ 40 MB). It is written on the main thread; its timing is to be recorded with the M7 benchmark.
+- Privacy check (e2e `exports.spec.ts`): reads Patient Name/ID/Birth Date, Other IDs, institution and referring physician (and name components) from the local fixture. It asserts that none appear in the page text, the PNG bytes or the STL header. The values are compared only and never logged. This spec needs no development hook and also runs against the production build.
+
 ## 7. Performance and memory controls
 
 - V1 maximum compressed ZIP: 200 MB.

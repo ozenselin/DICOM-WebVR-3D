@@ -2,6 +2,9 @@ import { useAppState } from '../../app/AppStateProvider';
 import { Button } from '../../components/Button';
 import type { SurfaceMesh } from '../../types/mesh';
 import type { CtVolume } from '../../types/volume';
+import { downloadBlob } from '../../utils/download';
+import { stlFilename } from '../export/exportNotice';
+import { buildBinaryStl } from '../export/stl';
 import { SURFACE_STAGES, formatBand, type SurfaceStage } from './surfaceParams';
 import { BONE_EDGE_HU, PRESET_ORDER, THRESHOLD_PRESETS, validateHuBand } from './thresholdPresets';
 import styles from './StructuresPanel.module.css';
@@ -191,10 +194,20 @@ function SurfaceSummary({
         <span className={styles.surfaceName}>{mesh.label}</span>
         <span className={styles.badge}>Threshold-based surface</span>
       </div>
-      <label className={styles.visibility}>
-        <input type="checkbox" checked={visible} onChange={onToggle} />
-        Show {mesh.label} in 3D
-      </label>
+      <div className={styles.surfaceActions}>
+        <label className={styles.visibility}>
+          <input type="checkbox" checked={visible} onChange={onToggle} />
+          Show {mesh.label} in 3D
+        </label>
+        <button
+          type="button"
+          className={styles.exportButton}
+          aria-label={`Export ${mesh.label} surface as STL`}
+          onClick={() => exportStl(mesh)}
+        >
+          Export STL
+        </button>
+      </div>
       <dl className={styles.facts}>
         <dt>HU band</dt>
         <dd>{formatBand(mesh)}</dd>
@@ -211,4 +224,10 @@ function SurfaceSummary({
       </dl>
     </li>
   );
+}
+
+/** Selected surface → binary STL in LPS mm, downloaded locally on an explicit click. */
+function exportStl(mesh: SurfaceMesh) {
+  const stl = buildBinaryStl(mesh);
+  downloadBlob(new Blob([stl], { type: 'model/stl' }), stlFilename(mesh.presetId));
 }

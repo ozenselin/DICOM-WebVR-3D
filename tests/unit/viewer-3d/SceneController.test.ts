@@ -167,6 +167,51 @@ describe('SceneController', () => {
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
   });
 
+  describe('exportPng', () => {
+    it('copies the freshly rendered view and adds the notice band underneath', async () => {
+      const renderer = fakeRenderer();
+      const controller = new SceneController(renderer);
+      controller.resize(200, 100);
+      renderer.domElement.width = 400; // device pixel ratio 2
+      renderer.domElement.height = 200;
+      const calls: string[] = [];
+      const context = {
+        drawImage: vi.fn(() => calls.push('draw')),
+        fillRect: vi.fn(),
+        fillText: vi.fn(),
+        set fillStyle(_v: string) {},
+        set font(_v: string) {},
+        set textBaseline(_v: string) {},
+      };
+      const getContext = vi
+        .spyOn(HTMLCanvasElement.prototype, 'getContext')
+        // Cast to the last getContext overload; only the 2D calls are used.
+        .mockReturnValue(context as unknown as GPUCanvasContext);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
+        callback(new Blob(['png'], { type: 'image/png' })),
+      );
+      renderer.render.mockImplementation(() => calls.push('render'));
+
+      const blob = await controller.exportPng('Academic notice');
+      expect(blob.type).toBe('image/png');
+      expect(calls.indexOf('render')).toBeLessThan(calls.indexOf('draw'));
+      expect(context.drawImage).toHaveBeenCalledWith(renderer.domElement, 0, 0);
+      const target = getContext.mock.contexts[0] as HTMLCanvasElement;
+      expect([target.width, target.height]).toEqual([400, 256]);
+      expect(context.fillText).toHaveBeenCalledWith('Academic notice', 24, 228);
+      controller.dispose();
+      vi.restoreAllMocks();
+    });
+
+    it('rejects when 2D canvas is unavailable or the view is disposed', async () => {
+      const controller = new SceneController(fakeRenderer());
+      controller.resize(100, 100);
+      await expect(controller.exportPng('n')).rejects.toThrow('not available');
+      controller.dispose();
+      await expect(controller.exportPng('n')).rejects.toThrow('closed');
+    });
+  });
+
   describe('clipping and annotations', () => {
     const landmark = (id: string, worldLpsMm: [number, number, number]) => ({
       id,

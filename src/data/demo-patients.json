@@ -1,0 +1,13 @@
+[
+  {
+    "id": "demo-case-head-001",
+    "displayName": "Synthetic Case A",
+    "ageYears": 54,
+    "sex": "Not specified",
+    "studyLabel": "Synthetic head and neck CT angiography",
+    "modality": "CT",
+    "indication": "Teaching scenario: 3D anatomy and landmark measurement",
+    "synthetic": true,
+    "notice": "Fictional teaching record; not a real patient."
+  }
+]

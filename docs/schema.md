@@ -193,6 +193,14 @@ These values are illustrative and should be edited to match the instructor's cho
 
 This file is a UI demonstration fixture only. Do not add real active ingredients, strengths, dose schedules, prescribing guidance, interaction warnings, or links to commercial drug databases. If the medication dataset is not explicitly assessed by the course, it may be omitted from the visible workbench while remaining documented as an optional fixture.
 
+Both files ship with the values above (M6). `src/features/case-context/caseContext.ts` types them as `DemoCase` and `DemoMedication` and validates them at load. An entry is dropped, not shown, unless it has `synthetic: true`, all required non-empty fields, `modality: "CT"` (cases), and a `status` of `Active` or `Historical` with a known `caseId` (medications). Entries with identity or prescribing keys (patient name/ID, birth, MRN, address, phone, ingredient, strength, dose, schedule, route, frequency, interaction, prescri…) are also dropped. V1 shows the first valid case (`DEMO_CONTEXT`) as the alias in the top bar and in the read-only Case context panel, together with its medications. The alias is never derived from the imported DICOM.
+
+### Export formats (M6)
+
+- **PNG** (`dicom-webvr-3d-view-synthetic.png`): the current 3D view at drawing-buffer resolution, with a notice band underneath: `DICOM-WebVR/3D · Academic simulation · Synthetic data · Not for clinical use`. The browser's canvas encoder writes no text, time or EXIF chunks, and no DICOM metadata is added.
+- **STL** (`dicom-webvr-3d-<presetId>-surface-synthetic.stl`): binary STL of one selected surface. The 80-byte header is fixed: `DICOM-WebVR/3D academic simulation; synthetic data; LPS mm; not clinical` (it never starts with `solid`). It is followed by a `uint32` triangle count and 50 bytes per facet: a unit normal, three vertices and a 0 attribute. Vertices are the stored LPS millimetres unchanged (1 unit = 1 mm, +Z superior). Facets are oriented outwards using the vertex normals.
+- Exports run only on an explicit click and download locally through a short-lived object URL. The URL is revoked after 10 s, or at once on Clear Case or a new import.
+
 ## 4. Relationships
 
 ```mermaid
@@ -336,7 +344,7 @@ V1 has no database. The active volume, masks, surfaces, and annotations are tran
 1. Cancel or invalidate active worker job IDs.
 2. Terminate dedicated workers if safe to do so.
 3. Dispose of Three.js geometry, materials, render targets, and controls.
-4. Release object URLs and remove canvas listeners.
+4. Release object URLs (export downloads, `revokePendingDownloads`) and remove canvas listeners.
 5. Clear large typed arrays and reducer state.
 6. Return to Welcome.
 

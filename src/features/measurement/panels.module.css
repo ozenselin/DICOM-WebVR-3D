@@ -178,3 +178,54 @@
   font-size: var(--font-size-label);
   color: var(--color-text-muted);
 }
+
+.syntheticBadge {
+  justify-self: start;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-card);
+  color: var(--color-warning);
+  font-size: var(--font-size-helper);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--font-size-label);
+}
+
+.facts dt {
+  color: var(--color-text-subtle);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.subTitle {
+  margin: 0;
+  font-size: var(--font-size-label);
+  font-weight: 650;
+  color: var(--color-text-muted);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-label);
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border-bottom: var(--border);
+  text-align: left;
+}
+
+.table th {
+  color: var(--color-text-subtle);
+  font-weight: 500;
+}

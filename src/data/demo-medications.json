@@ -1,0 +1,18 @@
+[
+  {
+    "id": "demo-med-001",
+    "caseId": "demo-case-head-001",
+    "displayName": "Demo Medication A",
+    "mockCategory": "Mock controlled category A",
+    "status": "Active",
+    "synthetic": true
+  },
+  {
+    "id": "demo-med-002",
+    "caseId": "demo-case-head-001",
+    "displayName": "Demo Medication B",
+    "mockCategory": "Mock reference category B",
+    "status": "Historical",
+    "synthetic": true
+  }
+]

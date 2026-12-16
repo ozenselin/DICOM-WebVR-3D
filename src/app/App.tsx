@@ -1,4 +1,5 @@
 import { Button } from '../components/Button';
+import { DEMO_CONTEXT } from '../features/case-context/caseContext';
 import { WelcomeScreen } from '../features/dicom-import/WelcomeScreen';
 import { SeriesSelectionScreen } from '../features/series-selection/SeriesSelectionScreen';
 import { AppStateProvider, useAppState } from './AppStateProvider';
@@ -22,6 +23,11 @@ function AppShell() {
     <div className={styles.shell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>DICOM-WebVR/3D</h1>
+        {volume && DEMO_CONTEXT.demoCase && (
+          <span className={styles.caseAlias} data-testid="case-alias">
+            {DEMO_CONTEXT.demoCase.displayName}
+          </span>
+        )}
         {volume ? (
           <span className={styles.scanSummary} data-testid="scan-summary">
             CT · {volume.sourceInstanceCount} slices · {volume.geometry.dimensions[0]} ×{' '}

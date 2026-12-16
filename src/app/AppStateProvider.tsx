@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useReducer, type ReactNode } from '
 import { appReducer, initialAppState, type AppAction, type AppState } from './appState';
 import { useImportController, type ImportController } from './useImportController';
 import { useSurfaceController, type SurfaceController } from './useSurfaceController';
+import { revokePendingDownloads } from '../utils/download';
 
 interface AppContextValue {
   state: AppState;
@@ -17,16 +18,19 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const rawImporter = useImportController(dispatch);
   const surfaces = useSurfaceController(dispatch);
 
-  // A new import or Clear Case also stops surface work and frees its volume copy.
+  // A new import or Clear Case also stops surface work, frees its volume copy and
+  // revokes any export object URLs still held.
   const importer = useMemo<ImportController>(
     () => ({
       ...rawImporter,
       importFile: (file) => {
         surfaces.dispose();
+        revokePendingDownloads();
         return rawImporter.importFile(file);
       },
       clearCase: () => {
         surfaces.dispose();
+        revokePendingDownloads();
         rawImporter.clearCase();
       },
     }),

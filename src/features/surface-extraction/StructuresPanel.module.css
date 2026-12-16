@@ -196,3 +196,26 @@
 .visibility input {
   accent-color: var(--color-primary);
 }
+
+.surfaceActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.exportButton {
+  padding: 2px var(--space-2);
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-label);
+  cursor: pointer;
+}
+
+.exportButton:hover {
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}

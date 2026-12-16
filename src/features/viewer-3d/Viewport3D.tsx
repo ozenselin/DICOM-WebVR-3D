@@ -5,6 +5,8 @@ import type { Landmark } from '../../types/annotations';
 import type { SurfaceMesh } from '../../types/mesh';
 import type { VolumeGeometry } from '../../types/volume';
 import { isWebGl2Available } from '../../utils/browserSupport';
+import { downloadBlob } from '../../utils/download';
+import { EXPORT_NOTICE, PNG_FILENAME } from '../export/exportNotice';
 import { formatBand } from '../surface-extraction/surfaceParams';
 import type { ThresholdPresetId } from '../surface-extraction/thresholdPresets';
 import { clippingPlaneInScene, type ClippingSettings } from './clipping';
@@ -56,6 +58,7 @@ export function Viewport3D({
   const [rendererState, setRendererState] = useState<RendererState>(() =>
     isWebGl2Available() ? 'ready' : 'unsupported',
   );
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Create the renderer and controller once per mount; dispose everything on unmount.
   useEffect(() => {
@@ -140,6 +143,16 @@ export function Viewport3D({
   }
 
   const visibleCount = surfaces.length - hiddenIds.size;
+  const exportPng = () => {
+    const controller = controllerRef.current;
+    if (!controller) return;
+    setExportError(null);
+    controller.exportPng(EXPORT_NOTICE).then(
+      (blob) => downloadBlob(blob, PNG_FILENAME),
+      (error: unknown) =>
+        setExportError(error instanceof Error ? error.message : 'PNG export failed.'),
+    );
+  };
   return (
     <div className={styles.viewport} ref={containerRef} data-testid="viewport-3d">
       {surfaceStatus.state === 'generating' && (
@@ -169,7 +182,15 @@ export function Viewport3D({
         >
           Reset view
         </button>
+        <button type="button" className={styles.toolButton} onClick={exportPng}>
+          Export PNG
+        </button>
       </div>
+      {exportError && (
+        <p className={styles.chip} role="alert">
+          {exportError}
+        </p>
+      )}
       <p className={styles.hint}>
         Left-drag: orbit · Wheel: zoom · Right-drag: pan · Double-click: reset · Axes: L = patient
         left, A = anterior, S = superior
