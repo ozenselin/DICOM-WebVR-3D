@@ -137,7 +137,7 @@ export function AxialSliceViewer({
 
       <div className={styles.windowControls}>
         <label className={styles.field}>
-          <span className={styles.label}>Preset</span>
+          <span className={styles.label}>Window preset</span>
           <select
             value={presetId}
             onChange={(event) => {

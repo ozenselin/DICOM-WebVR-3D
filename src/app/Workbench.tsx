@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { AxialSliceViewer } from '../features/slice-viewer/AxialSliceViewer';
+import { StructuresPanel } from '../features/surface-extraction/StructuresPanel';
 import type { WindowLevel } from '../features/slice-viewer/windowLevel';
 import type { CtVolume } from '../types/volume';
 import { useAppState } from './AppStateProvider';
@@ -41,16 +42,31 @@ export function Workbench({ volume }: { volume: CtVolume }) {
       </aside>
 
       <section className={styles.viewport3d} aria-label="3D view">
-        <div className={styles.placeholder}>
-          <p className={styles.placeholderTitle}>3D surfaces not generated yet</p>
-          <p className={styles.placeholderText}>
-            Bone and arterial surface extraction is added in a later milestone. The volume below is
-            loaded and ready for it.
-          </p>
+        <div className={styles.placeholder} data-testid="viewport-3d-status">
+          {state.activeSurfaces.length === 0 ? (
+            <>
+              <p className={styles.placeholderTitle}>No surfaces generated yet</p>
+              <p className={styles.placeholderText}>
+                Choose a structure preset on the right and generate a threshold-based surface.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className={styles.placeholderTitle}>
+                {state.activeSurfaces.length} surface
+                {state.activeSurfaces.length === 1 ? '' : 's'} ready
+              </p>
+              <p className={styles.placeholderText}>
+                Interactive 3D rendering of these meshes is added in the next milestone (M4). Mesh
+                statistics are listed under Structures.
+              </p>
+            </>
+          )}
         </div>
       </section>
 
-      <aside className={styles.panel} aria-label="Volume information">
+      <aside className={styles.panel} aria-label="Structures and volume information">
+        <StructuresPanel volume={volume} />
         <h2 className={styles.panelTitle}>Volume</h2>
         <dl className={styles.facts} data-testid="volume-facts">
           <dt>Dimensions</dt>

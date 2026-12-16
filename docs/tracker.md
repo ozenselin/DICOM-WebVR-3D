@@ -18,7 +18,7 @@
 | M0 — Repository and environment | Done | Scaffold, scripts, typecheck/lint/test/build/e2e pass locally (2026-12-16). Initial commit `3c22a59`. |
 | M1 — Dataset validation and DICOM parser | Done | Both fixtures validated independently (pydicom). Integration test: primary ZIP → 200 instances, 1 eligible CT series; secondary → 132, 1 eligible. Same result from the real worker in Chrome (e2e). Unsupported inputs fail with explicit messages (unit tests). |
 | M2 — Volume reconstruction and 2D viewer | Done | Integration test: primary ZIP → `CtVolume` 192×232×200, spacing 0.9/0.9/1.0 mm, origin (−85.95, −97.95, −89.5), HU min/max, 6 voxel probes, sum and mean all equal the independent pydicom reference. e2e: real file input → workbench, wheel/slider/preset change the rendered slice, no external requests. |
-| M3 — Threshold masks and Marching Cubes | Not started | Distinct non-empty arterial/bone surfaces. |
+| M3 — Threshold masks and Marching Cubes | Done | Integration: primary phantom → Arteries ≈ 48 k triangles (≈ 12 mL, below the skull vertex), Bone ≈ 804 k triangles (> 20× the mask voxels); the bone-edge guard removes > 90 % of shell voxels. e2e (dev and production build): both surfaces are generated in the worker, the slice viewer stays usable, and the longest main-thread task is < 200 ms (probe self-checked). |
 | M4 — Three.js workbench | Not started | Camera controls, model visibility and cleanup. |
 | M5 — Clipping and measurements | Not started | Clipping and physical landmark distance verified. |
 | M6 — Context and exports | Not started | Synthetic case panel, PNG and STL export. |
@@ -46,9 +46,9 @@
 | T-015 | Sort slices using patient geometry | Done | `volumeGeometry.ts` `orderSlices`: IPP·n ascending; rejects duplicate, irregular and sheared stacks. Test fixtures use reversed file names. |
 | T-016 | Assemble `CtVolume` and geometry | Done | `assembleVolume.ts` in the import worker (`build-volume`), HU buffer transferred; 15M voxel cap checked before allocation. |
 | T-017 | Build axial slice viewer | Done | `AxialSliceViewer`: wheel (one slice per notch, reducer-relative), slider, slice position in mm, HU at cursor, 4 presets + numeric W/L, MONOCHROME1 inversion. 3D panel is an explicit placeholder until M4. |
-| T-018 | Implement HU threshold masks | Not started | Bone, Arteries, Custom band. |
-| T-019 | Integrate vtk.js ImageMarchingCubes | Not started | Run in worker. |
-| T-020 | Convert vtk PolyData to Three BufferGeometry | Not started | Validate indices, bounds, normals. |
+| T-018 | Implement HU threshold masks | Done | `thresholdMask.ts`: inclusive band, zero-padded, optional bone-edge guard and speck removal; `thresholdPresets.ts`. |
+| T-019 | Integrate vtk.js ImageMarchingCubes | Done | `marchingCubes.ts` in `surface.worker.ts`; closed, genus-0 sphere test; cancellation by worker termination. |
+| T-020 | Convert vtk PolyData to Three BufferGeometry | In progress | Three-ready LPS arrays done (`surfaceMesh.ts`: indices, bounds, outward normals, Uint16/Uint32). Creating the `BufferGeometry` (and the LPS→scene adapter) is M4. |
 | T-021 | Build Three.js scene and camera controls | Not started | Orbit, zoom, pan, reset. |
 | T-022 | Add surface visibility toggles | Not started | Colour + label. |
 | T-023 | Add visual clipping plane | Not started | No capped cross-section in V1. |
@@ -79,6 +79,7 @@
 | Import input | Resolved | ZIP-only (PRD FR-01). TRD trust-boundary wording corrected. Fixtures are the user-provided Finder ZIPs in `sample-data/`. |
 | Landmark UI placement | Resolved | Follow `design.md`: landmark list in left panel, distance readout in right panel. `user-journey.md` aligned. |
 | `SeriesSummary` widened (M1) | Resolved | `modality`/`transferSyntaxUid` → string, `estimatedSliceSpacingMm` → `number \| null` so ineligible series can be explained; schema.md updated. |
+| Arterial partial-volume shells (M3) | Resolved | Measured: 91 % of 250–550 HU voxels touch bone. Added an optional, visible `Exclude bone edges` guard (default on for Arteries) and speck removal, within the PRD §risk mitigation (“optional small-component filtering”). Documented in TRD Stage D. |
 | `CtVolume.photometricInterpretation` (M2) | Resolved | Added so MONOCHROME1 can be displayed inverted without touching HU; schema.md updated with the import worker protocol. |
 | npm audit (3 moderate) | Accepted | `glob` via `shelljs` (vtk.js build-tool dependency); not in browser bundle; no upstream fix. Recorded in TRD §12. |
 
@@ -90,6 +91,7 @@
 | 2026-12-16 | M0: Vite/React/TS strict scaffold, ESLint/Prettier, Vitest/RTL, Playwright, module-worker support, modular folder structure, `.gitignore` excluding sample DICOM. TRD §12 dev-deps recorded; ZIP-only and landmark-layout decisions applied. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run format:check` ✓, `npm run test` ✓ (3/3), `npm run build` ✓, `npm run test:e2e` ✓ (1/1). Not run: fresh-clone install (no commit yet). | M1 parser spike. |
 | 2026-12-16 | M1: datasets validated with pydicom; `sample-data/README.md`; ZIP extraction, Part 10 detection, dicom-parser header reading, V1 instance validation, series grouping/eligibility, typed import worker; synthetic in-memory DICOM builder for tests. schema.md (`SeriesSummary`) and TRD (rescale/ZIP-bomb/min-slice rules, dicom-parser notes) updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (59/59 incl. 2 local-fixture integration tests that ran, not skipped), `npm run build` ✓, `npm run test:e2e` ✓ (2/2). Worker production bundle probe ✓. | M2: pixel decoding, per-slice HU, geometry sort, `CtVolume`, axial viewer; series selection UI. |
 | 2026-12-16 | M2: native pixel decoding and per-slice HU, geometry-based slice ordering with regularity/shear checks, `CtVolume` assembly in the worker (`build-volume`, transferred buffer), worker client with job IDs, reducer/provider/controller, Welcome/Import, Series selection and Workbench screens, axial viewer with W/L. schema.md (`CtVolume`, AppState, worker protocol, assembly rules) and TRD updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (115/115 incl. 3 local-fixture integration tests that ran, not skipped), `npm run build` ✓, `npm run test:e2e` ✓ (4/4). | M3: HU threshold masks and vtk.js Marching Cubes in a worker. |
+| 2026-12-16 | M3: HU band masks (padded, bone-edge guard, speck filter), vtk.js Marching Cubes in a dedicated surface worker with LPS conversion, outward normals and validation; surface worker client with cancellation by termination; threshold/surface state; Structures panel (presets, HU band, generate/cancel, empty/error states, mesh statistics). Main bundle kept free of vtk.js. schema.md (`SurfaceMesh`, `ThresholdSettings`, surface status, surface worker protocol) and TRD Stage D notes updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (151/151 incl. 4 local-fixture integration tests that ran), `npm run build` ✓, `npm run test:e2e` ✓ (5/5), plus surfaces/workbench e2e against `vite preview` (production build) ✓ (3/3). | M4: Three.js workbench (scene, LPS→scene adapter, meshes, visibility, camera reset, dispose). |
 
 ## 6. Update rules
 

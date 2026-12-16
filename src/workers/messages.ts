@@ -5,7 +5,13 @@
  * stale results after Clear Case or a superseding request (schema.md §6).
  * Messages are discriminated unions on `type`.
  */
+import type {
+  SurfaceExtractionResult,
+  SurfaceRequestParams,
+  SurfaceStage,
+} from '../features/surface-extraction/surfaceParams';
 import type { ImportResult, ImportStage, VolumeBuildResult } from '../types/import';
+import type { VolumeGeometry } from '../types/volume';
 
 export interface PingRequest {
   type: 'ping';
@@ -63,3 +69,41 @@ export interface WorkerFailureMessage {
 
 export type ImportWorkerResponse =
   ImportProgressMessage | InspectZipResultMessage | BuildVolumeResultMessage | WorkerFailureMessage;
+
+/**
+ * Main thread → surface worker: the volume to threshold. `huData` is copied
+ * (structured clone) so the main thread keeps its own copy for the 2D viewer.
+ */
+export interface SetVolumeRequest {
+  type: 'set-volume';
+  jobId: string;
+  volumeId: string;
+  geometry: VolumeGeometry;
+  huData: Float32Array;
+}
+
+/** Main thread → surface worker: extract one surface from the current volume. */
+export interface ExtractSurfaceRequest {
+  type: 'extract-surface';
+  jobId: string;
+  volumeId: string;
+  params: SurfaceRequestParams;
+}
+
+export type SurfaceWorkerRequest = SetVolumeRequest | ExtractSurfaceRequest;
+
+export interface SurfaceProgressMessage {
+  type: 'surface-progress';
+  jobId: string;
+  stage: SurfaceStage;
+}
+
+/** Mesh positions, indices and normals buffers are transferred. */
+export interface ExtractSurfaceResultMessage {
+  type: 'extract-surface-result';
+  jobId: string;
+  result: SurfaceExtractionResult;
+}
+
+export type SurfaceWorkerResponse =
+  SurfaceProgressMessage | ExtractSurfaceResultMessage | WorkerFailureMessage;

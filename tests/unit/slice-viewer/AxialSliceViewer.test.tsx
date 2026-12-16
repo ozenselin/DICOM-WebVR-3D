@@ -71,7 +71,7 @@ describe('AxialSliceViewer', () => {
 
   it('applies a window preset', async () => {
     const { onWindowLevelChange } = setup();
-    await userEvent.selectOptions(screen.getByLabelText('Preset'), 'bone');
+    await userEvent.selectOptions(screen.getByLabelText('Window preset'), 'bone');
     expect(onWindowLevelChange).toHaveBeenCalledWith({ window: 1800, level: 400 });
   });
 

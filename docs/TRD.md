@@ -169,6 +169,15 @@ The exact DICOM CT transformation is `output = stored value × Rescale Slope + R
 - Apply the volume's spatial transform, compute/normalize normals, calculate bounds, and reject empty/degenerate output.
 - The `vtk.js` algorithm is used only for surface extraction; Three.js owns the visible scene and controls.
 
+Implementation notes (M3, `src/features/surface-extraction/`):
+
+- **Padding:** the mask has a one-voxel zero border so structures touching the scan edge still give closed surfaces.
+- **Local frame:** `vtkImageMarchingCubes` runs with origin 0, the volume spacing and identity direction (`computeNormals: false`, `mergePoints: true`, contour 0.5). `surfaceMesh.ts` then applies the LPS affine itself (padded grid point i ↔ voxel i − 1), so vtk.js direction handling never matters. Normals are area-weighted from triangle winding and verified to point outward (sphere test); a left-handed frame flips the winding.
+- **Partial-volume guard (measured on the primary phantom):** blurred bone edges pass through 250–550 HU. Without a guard, 159 413 of 174 848 voxels (91 %) in the arterial band touch a ≥ 650 HU voxel, and the "Arteries" surface is mostly thin shells around the skull. Option `Exclude bone edges` (default on for Arteries only) drops band voxels with any 26-neighbour ≥ 650 HU. Option `Remove specks smaller than N voxels` (default 50) removes small 26-connected components. Both are shown in the UI. The surfaces stay labelled `Threshold-based surface`.
+- **Primary phantom results (defaults):** Arteries 14 875 voxels (≈ 12 mL), 15 components, ≈ 48 k triangles; Bone 708 264 voxels, ≈ 804 k triangles. In Node, each surface takes about 1 s; the browser runs it in the worker with no main-thread long task (e2e).
+- **Bundles:** only the surface worker imports vtk.js (`extractSurface.ts`). The UI imports types and helpers from the vtk-free `surfaceParams.ts`. Main bundle ≈ 249 kB; surface worker ≈ 155 kB. `vtkImageMarchingCubes` calls `console.time("mcubes")`, which prints only a duration.
+- **Cancellation:** terminating the worker is the only way to stop a running Marching Cubes pass. The protocol is in schema.md §6.
+
 ### Stage E — Viewer and measurements
 
 - Axial viewer: render the selected slice into a Canvas 2D buffer with current window/level and MONOCHROME inversion as needed.

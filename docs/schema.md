@@ -86,25 +86,38 @@ export interface ThresholdPreset {
   id: "bone" | "arteries" | "custom";
   label: string;
   minimumHu: number;
+  maximumHu: number; // inclusive; Infinity = no upper limit (Bone)
+  colorHex: string;  // mirrors the structure colour tokens
+}
+
+// Editable controls behind AppState.threshold (src/features/surface-extraction/thresholdPresets.ts)
+export interface ThresholdSettings {
+  presetId: ThresholdPreset["id"];
+  minimumHu: number;
   maximumHu: number;
-  colorHex: string;
+  excludeBoneEdges: boolean;        // drop band voxels touching ≥ 650 HU (partial-volume guard)
+  minimumComponentVoxels: number;   // remove 26-connected specks smaller than this; 0 = off
 }
 
 export interface SurfaceMesh {
   id: string;
   sourceVolumeId: string;
   presetId: ThresholdPreset["id"];
+  label: string;
+  colorHex: string;
   minimumHu: number;
   maximumHu: number;
-  positions: Float32Array;
-  indices: Uint32Array | Uint16Array;
-  normals?: Float32Array;
+  positions: Float32Array;            // xyz, DICOM LPS mm
+  indices: Uint32Array | Uint16Array; // Uint16 when vertexCount ≤ 65 536
+  normals: Float32Array;              // unit, area-weighted, pointing out of the mask
   vertexCount: number;
   triangleCount: number;
   boundsMm: {
     min: [number, number, number];
     max: [number, number, number];
   };
+  maskVoxelCount: number;             // source voxels in the final mask
+  maskVolumeMm3: number;              // maskVoxelCount × voxel volume
   createdAtIso: string;
 }
 
@@ -258,12 +271,16 @@ export interface AppState {
   selectedLandmarkIds: [string | null, string | null];
   selectedSliceIndex: number;
   windowLevel: { window: number; level: number };
-  threshold: ThresholdPreset;
+  threshold: ThresholdSettings;
+  surfaceStatus:
+    | { state: "idle" }
+    | { state: "generating"; presetId; label; minimumHu; maximumHu; stage: SurfaceStage | null }
+    | { state: "empty" | "error"; message: string };
   clipping: { enabled: boolean; offset: number; normal: [number, number, number] };
 }
 ```
 
-Fields are added with their milestone; as of M2 `src/app/appState.ts` implements `view` through `windowLevel` except `activeSurfaces`, `landmarks`, `measurements`, `selectedLandmarkIds`, `threshold` and `clipping`.
+Fields are added with their milestone; as of M3 `src/app/appState.ts` implements everything above except `landmarks`, `measurements`, `selectedLandmarkIds` and `clipping`. `activeSurfaces` holds at most one surface per preset (regenerating replaces it) and is cleared when a new volume loads.
 
 Worker messages should be discriminated unions with a job ID so stale work can be ignored when a case is cleared or a new threshold request supersedes an old one.
 
@@ -278,6 +295,18 @@ Import worker protocol (`src/workers/messages.ts`):
 | worker → main | `{ type: "build-volume-result", jobId, result: VolumeBuildResult }` | `VolumeBuildResult = { ok: true; volume: CtVolume } \| { ok: false; error: ImportError }`; `volume.huData.buffer` is transferred. Assembly failures use code `volume-assembly-failed`. |
 | worker → main | `{ type: "worker-failure", jobId, message }` | Unexpected exception; no file content is logged. |
 
+Surface worker protocol (`src/workers/messages.ts`, M3):
+
+| Direction | Message | Notes |
+| --- | --- | --- |
+| main → worker | `{ type: "set-volume", jobId, volumeId, geometry, huData }` | `huData` is **copied** (the 2D viewer keeps its own); sent once per volume per worker. |
+| main → worker | `{ type: "extract-surface", jobId, volumeId, params: SurfaceRequestParams }` | `params` = band, label, colour, `excludeNeighboursAtOrAboveHu` (number \| null), `minimumComponentVoxels`. |
+| worker → main | `{ type: "surface-progress", jobId, stage }` | `stage`: `building-mask` · `filtering` · `marching-cubes` · `building-mesh`. |
+| worker → main | `{ type: "extract-surface-result", jobId, result }` | `result = { ok: true; mesh: SurfaceMesh } \| { ok: false; kind: "invalid-band" \| "empty-mask" \| "failed"; message }`; mesh buffers are transferred. |
+| worker → main | `{ type: "worker-failure", jobId, message }` | Unexpected exception. |
+
+Cancellation: Marching Cubes cannot be interrupted inside the worker, so a superseding request, Cancel, a new import or Clear Case **terminates** the surface worker; the next request starts a new one and re-sends the volume.
+
 ## 7. Validation constraints
 
 - `rows`, `columns`, instance count, pixel spacing, orientation, and transfer syntax must be validated before allocating `huData`.
@@ -286,7 +315,7 @@ Import worker protocol (`src/workers/messages.ts`):
 - `minimumHu` must be less than `maximumHu`.
 - Distances must be finite, non-negative, and calculated from world coordinates in mm.
 - A landmark must reference a valid `sliceIndex`, `pixelColumn`, and `pixelRow` within the volume.
-- Mesh indices must be within bounds and the mesh must contain at least one triangle.
+- Mesh indices must be within bounds, positions finite, and the mesh must contain at least one triangle (`validateMesh`). An empty mask is reported as `empty-mask`, not as an error, and existing surfaces are kept.
 - Imported DICOM Patient Name, Patient ID, Birth Date, and other identifying tags must not be propagated into UI, logs, demo JSON, or exports.
 
 ## 8. Persistence and cleanup

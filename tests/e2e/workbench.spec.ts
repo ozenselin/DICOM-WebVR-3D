@@ -66,7 +66,7 @@ test('primary phantom ZIP opens in the workbench and slices can be navigated', a
   await expect(page.getByTestId('hu-readout')).toContainText('HU @');
 
   const before = await canvasBrightness(page);
-  await page.getByLabel('Preset').selectOption('bone');
+  await page.getByLabel('Window preset').selectOption('bone');
   await expect.poll(() => canvasBrightness(page)).not.toBe(before);
 
   await page.getByRole('button', { name: 'Clear case' }).click();

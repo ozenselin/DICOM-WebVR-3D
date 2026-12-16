@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { appReducer, initialAppState, type AppState } from '../../src/app/appState';
 import type { SeriesSummary } from '../../src/types/dicom';
+import type { SurfaceMesh } from '../../src/types/mesh';
 import type { CtVolume } from '../../src/types/volume';
 
 function series(uid: string, eligible = true): SeriesSummary {
@@ -126,5 +127,78 @@ describe('appReducer', () => {
 
   it('clears the whole case', () => {
     expect(appReducer(withVolume(), { type: 'case-cleared' })).toEqual(initialAppState);
+  });
+
+  describe('surfaces', () => {
+    const mesh = (presetId: SurfaceMesh['presetId'], id: string, volumeId = 'v'): SurfaceMesh => ({
+      id,
+      sourceVolumeId: volumeId,
+      presetId,
+      label: presetId,
+      colorHex: '#ffffff',
+      minimumHu: 0,
+      maximumHu: 1,
+      positions: new Float32Array(9),
+      indices: new Uint16Array([0, 1, 2]),
+      normals: new Float32Array(9),
+      vertexCount: 3,
+      triangleCount: 1,
+      boundsMm: { min: [0, 0, 0], max: [1, 1, 1] },
+      maskVoxelCount: 1,
+      maskVolumeMm3: 1,
+      createdAtIso: '2026-01-01T00:00:00.000Z',
+    });
+
+    it('selecting a preset loads its defaults; edits change only the given fields', () => {
+      let state = appReducer(withVolume(), { type: 'threshold-preset-selected', presetId: 'bone' });
+      expect(state.threshold).toEqual({
+        presetId: 'bone',
+        minimumHu: 650,
+        maximumHu: Infinity,
+        excludeBoneEdges: false,
+        minimumComponentVoxels: 50,
+      });
+      state = appReducer(state, { type: 'threshold-changed', changes: { minimumHu: 700 } });
+      expect(state.threshold.minimumHu).toBe(700);
+      expect(state.threshold.presetId).toBe('bone');
+    });
+
+    it('tracks generation stages and replaces the surface of the same preset', () => {
+      let state = appReducer(withVolume(), {
+        type: 'surface-started',
+        presetId: 'arteries',
+        label: 'Arteries',
+        minimumHu: 250,
+        maximumHu: 550,
+      });
+      state = appReducer(state, { type: 'surface-stage', stage: 'marching-cubes' });
+      expect(state.surfaceStatus).toMatchObject({ state: 'generating', stage: 'marching-cubes' });
+      state = appReducer(state, { type: 'surface-ready', mesh: mesh('arteries', 'a1') });
+      state = appReducer(state, { type: 'surface-ready', mesh: mesh('bone', 'b1') });
+      state = appReducer(state, { type: 'surface-ready', mesh: mesh('arteries', 'a2') });
+      expect(state.activeSurfaces.map((s) => s.id)).toEqual(['b1', 'a2']);
+      expect(state.surfaceStatus).toEqual({ state: 'idle' });
+    });
+
+    it('ignores surfaces from a previous volume', () => {
+      const state = appReducer(withVolume(), {
+        type: 'surface-ready',
+        mesh: mesh('bone', 'x', 'old'),
+      });
+      expect(state.activeSurfaces).toEqual([]);
+    });
+
+    it('keeps existing surfaces on an empty mask or error', () => {
+      let state = appReducer(withVolume(), { type: 'surface-ready', mesh: mesh('bone', 'b1') });
+      state = appReducer(state, { type: 'surface-failed', kind: 'empty', message: 'No voxels' });
+      expect(state.surfaceStatus).toEqual({ state: 'empty', message: 'No voxels' });
+      expect(state.activeSurfaces).toHaveLength(1);
+    });
+
+    it('a new volume clears surfaces', () => {
+      let state = appReducer(withVolume(), { type: 'surface-ready', mesh: mesh('bone', 'b1') });
+      state = appReducer(state, { type: 'volume-ready', volume: volume() });
+      expect(state.activeSurfaces).toEqual([]);
+    });
   });
 });

@@ -2,13 +2,33 @@
  * Application state (schema.md §6). Fields for surfaces, landmarks,
  * thresholds and clipping are added with their milestones (M3–M5).
  */
+import type { SurfaceStage } from '../features/surface-extraction/surfaceParams';
+import {
+  DEFAULT_THRESHOLD,
+  thresholdSettingsFor,
+  type ThresholdPresetId,
+  type ThresholdSettings,
+} from '../features/surface-extraction/thresholdPresets';
 import type { SeriesSummary } from '../types/dicom';
+import type { SurfaceMesh } from '../types/mesh';
 import type { ImportError, ImportStage } from '../types/import';
 import type { CtVolume } from '../types/volume';
 import { DEFAULT_WINDOW_LEVEL, type WindowLevel } from '../features/slice-viewer/windowLevel';
 
 export type AppView = 'welcome' | 'series-selection' | 'workbench';
 export type ImportStatus = 'idle' | ImportStage | 'ready' | 'error';
+
+export type SurfaceStatus =
+  | { state: 'idle' }
+  | {
+      state: 'generating';
+      presetId: ThresholdPresetId;
+      label: string;
+      minimumHu: number;
+      maximumHu: number;
+      stage: SurfaceStage | null;
+    }
+  | { state: 'empty' | 'error'; message: string };
 
 export interface AppState {
   view: AppView;
@@ -19,6 +39,10 @@ export interface AppState {
   activeVolume: CtVolume | null;
   selectedSliceIndex: number;
   windowLevel: WindowLevel;
+  threshold: ThresholdSettings;
+  /** At most one surface per preset; regenerating replaces it. */
+  activeSurfaces: SurfaceMesh[];
+  surfaceStatus: SurfaceStatus;
 }
 
 export const initialAppState: AppState = {
@@ -30,6 +54,9 @@ export const initialAppState: AppState = {
   activeVolume: null,
   selectedSliceIndex: 0,
   windowLevel: DEFAULT_WINDOW_LEVEL,
+  threshold: DEFAULT_THRESHOLD,
+  activeSurfaces: [],
+  surfaceStatus: { state: 'idle' },
 };
 
 export type AppAction =
@@ -43,6 +70,19 @@ export type AppAction =
   | { type: 'slice-selected'; sliceIndex: number }
   | { type: 'slice-stepped'; delta: number }
   | { type: 'window-level-changed'; windowLevel: WindowLevel }
+  | { type: 'threshold-preset-selected'; presetId: ThresholdPresetId }
+  | { type: 'threshold-changed'; changes: Partial<Omit<ThresholdSettings, 'presetId'>> }
+  | {
+      type: 'surface-started';
+      presetId: ThresholdPresetId;
+      label: string;
+      minimumHu: number;
+      maximumHu: number;
+    }
+  | { type: 'surface-stage'; stage: SurfaceStage }
+  | { type: 'surface-ready'; mesh: SurfaceMesh }
+  | { type: 'surface-failed'; kind: 'empty' | 'error'; message: string }
+  | { type: 'surface-cancelled' }
   | { type: 'case-cleared' };
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -76,6 +116,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         importStatus: 'ready',
         importError: null,
         activeVolume: action.volume,
+        activeSurfaces: [],
+        surfaceStatus: { state: 'idle' },
         selectedSeriesUid: action.volume.seriesInstanceUid,
         selectedSliceIndex: Math.floor(sliceCount / 2),
       };
@@ -86,6 +128,39 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return selectSlice(state, state.selectedSliceIndex + action.delta);
     case 'window-level-changed':
       return { ...state, windowLevel: action.windowLevel };
+    case 'threshold-preset-selected':
+      return { ...state, threshold: thresholdSettingsFor(action.presetId) };
+    case 'threshold-changed':
+      return { ...state, threshold: { ...state.threshold, ...action.changes } };
+    case 'surface-started':
+      return {
+        ...state,
+        surfaceStatus: {
+          state: 'generating',
+          presetId: action.presetId,
+          label: action.label,
+          minimumHu: action.minimumHu,
+          maximumHu: action.maximumHu,
+          stage: null,
+        },
+      };
+    case 'surface-stage':
+      return state.surfaceStatus.state === 'generating'
+        ? { ...state, surfaceStatus: { ...state.surfaceStatus, stage: action.stage } }
+        : state;
+    case 'surface-ready': {
+      if (action.mesh.sourceVolumeId !== state.activeVolume?.id) return state;
+      const others = state.activeSurfaces.filter((s) => s.presetId !== action.mesh.presetId);
+      return {
+        ...state,
+        activeSurfaces: [...others, action.mesh],
+        surfaceStatus: { state: 'idle' },
+      };
+    }
+    case 'surface-failed':
+      return { ...state, surfaceStatus: { state: action.kind, message: action.message } };
+    case 'surface-cancelled':
+      return { ...state, surfaceStatus: { state: 'idle' } };
     case 'case-cleared':
       return initialAppState;
   }

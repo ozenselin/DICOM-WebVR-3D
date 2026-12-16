@@ -1,0 +1,195 @@
+import { useAppState } from '../../app/AppStateProvider';
+import { Button } from '../../components/Button';
+import type { SurfaceMesh } from '../../types/mesh';
+import type { CtVolume } from '../../types/volume';
+import { SURFACE_STAGES, formatBand, type SurfaceStage } from './surfaceParams';
+import { BONE_EDGE_HU, PRESET_ORDER, THRESHOLD_PRESETS, validateHuBand } from './thresholdPresets';
+import styles from './StructuresPanel.module.css';
+
+const STAGE_LABEL: Record<SurfaceStage, string> = {
+  'building-mask': 'Building HU mask',
+  filtering: 'Filtering mask',
+  'marching-cubes': 'Running Marching Cubes',
+  'building-mesh': 'Building mesh',
+};
+
+const numberOrNaN = (text: string) => (text.trim() === '' ? NaN : Number(text));
+
+/** Right-panel STRUCTURES section (design.md §6): presets, HU band, generation, results. */
+export function StructuresPanel({ volume }: { volume: CtVolume }) {
+  const { state, dispatch, surfaces } = useAppState();
+  const { threshold, surfaceStatus, activeSurfaces } = state;
+  const generating = surfaceStatus.state === 'generating';
+  const bandProblem = validateHuBand(threshold);
+  const existing = activeSurfaces.some((s) => s.presetId === threshold.presetId);
+
+  return (
+    <section className={styles.panel} aria-label="Structures">
+      <h2 className={styles.title}>Structures</h2>
+
+      <div className={styles.presets} role="radiogroup" aria-label="Threshold preset">
+        {PRESET_ORDER.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={threshold.presetId === id}
+            className={styles.preset}
+            disabled={generating}
+            onClick={() => dispatch({ type: 'threshold-preset-selected', presetId: id })}
+          >
+            <span
+              className={styles.swatch}
+              style={{ background: THRESHOLD_PRESETS[id].colorHex }}
+              aria-hidden="true"
+            />
+            {THRESHOLD_PRESETS[id].label}
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.band}>
+        <label className={styles.field}>
+          <span className={styles.label}>Lower (HU)</span>
+          <input
+            type="number"
+            step={10}
+            value={Number.isNaN(threshold.minimumHu) ? '' : threshold.minimumHu}
+            disabled={generating}
+            onChange={(e) =>
+              dispatch({
+                type: 'threshold-changed',
+                changes: { minimumHu: numberOrNaN(e.target.value) },
+              })
+            }
+          />
+        </label>
+        <label className={styles.field}>
+          <span className={styles.label}>Upper (HU)</span>
+          <input
+            type="number"
+            step={10}
+            placeholder="no limit"
+            value={Number.isFinite(threshold.maximumHu) ? threshold.maximumHu : ''}
+            disabled={generating}
+            onChange={(e) =>
+              dispatch({
+                type: 'threshold-changed',
+                changes: {
+                  maximumHu: e.target.value.trim() === '' ? Infinity : Number(e.target.value),
+                },
+              })
+            }
+          />
+        </label>
+      </div>
+
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={threshold.excludeBoneEdges}
+          disabled={generating}
+          onChange={(e) =>
+            dispatch({ type: 'threshold-changed', changes: { excludeBoneEdges: e.target.checked } })
+          }
+        />
+        <span>
+          Exclude bone edges
+          <span className={styles.hint}>
+            Drops voxels touching ≥ {BONE_EDGE_HU} HU (partial-volume shells around bone).
+          </span>
+        </span>
+      </label>
+
+      <label className={styles.inline}>
+        <span className={styles.label}>Remove specks smaller than</span>
+        <input
+          type="number"
+          min={0}
+          step={10}
+          value={threshold.minimumComponentVoxels}
+          disabled={generating}
+          onChange={(e) =>
+            dispatch({
+              type: 'threshold-changed',
+              changes: { minimumComponentVoxels: Math.max(0, e.target.valueAsNumber || 0) },
+            })
+          }
+        />
+        <span className={styles.label}>voxels</span>
+      </label>
+
+      {bandProblem && <p className={styles.problem}>{bandProblem}</p>}
+
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          disabled={generating || bandProblem !== null}
+          onClick={() => void surfaces.generate(volume, threshold)}
+        >
+          {existing ? 'Regenerate surface' : 'Generate surface'}
+        </Button>
+        {generating && <Button onClick={surfaces.cancel}>Cancel</Button>}
+      </div>
+
+      {surfaceStatus.state === 'generating' && (
+        <div className={styles.progress} role="status" aria-live="polite">
+          <span>
+            Generating surface… {surfaceStatus.label} ({formatBand(surfaceStatus)})
+          </span>
+          {surfaceStatus.stage && (
+            <span className={styles.stage}>
+              Step {SURFACE_STAGES.indexOf(surfaceStatus.stage) + 1} of {SURFACE_STAGES.length}:{' '}
+              {STAGE_LABEL[surfaceStatus.stage]}
+            </span>
+          )}
+        </div>
+      )}
+      {surfaceStatus.state === 'empty' && (
+        <p className={styles.empty} role="status">
+          {surfaceStatus.message}
+        </p>
+      )}
+      {surfaceStatus.state === 'error' && (
+        <p className={styles.error} role="alert">
+          {surfaceStatus.message}
+        </p>
+      )}
+
+      {activeSurfaces.length > 0 && (
+        <ul className={styles.surfaces} aria-label="Generated surfaces">
+          {activeSurfaces.map((mesh) => (
+            <SurfaceSummary key={mesh.id} mesh={mesh} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SurfaceSummary({ mesh }: { mesh: SurfaceMesh }) {
+  const size = mesh.boundsMm.max.map((max, axis) => max - mesh.boundsMm.min[axis]);
+  return (
+    <li className={styles.surface} data-testid={`surface-${mesh.presetId}`}>
+      <div className={styles.surfaceHead}>
+        <span className={styles.swatch} style={{ background: mesh.colorHex }} aria-hidden="true" />
+        <span className={styles.surfaceName}>{mesh.label}</span>
+        <span className={styles.badge}>Threshold-based surface</span>
+      </div>
+      <dl className={styles.facts}>
+        <dt>HU band</dt>
+        <dd>{formatBand(mesh)}</dd>
+        <dt>Triangles</dt>
+        <dd data-testid={`triangles-${mesh.presetId}`}>
+          {mesh.triangleCount.toLocaleString('en-US')}
+        </dd>
+        <dt>Vertices</dt>
+        <dd>{mesh.vertexCount.toLocaleString('en-US')}</dd>
+        <dt>Mask volume</dt>
+        <dd>{(mesh.maskVolumeMm3 / 1000).toFixed(1)} mL</dd>
+        <dt>Extent</dt>
+        <dd>{size.map((s) => s.toFixed(0)).join(' × ')} mm</dd>
+      </dl>
+    </li>
+  );
+}
