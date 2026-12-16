@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { WebGLRenderer } from 'three';
 import type { SurfaceStatus } from '../../app/appState';
+import type { Landmark } from '../../types/annotations';
 import type { SurfaceMesh } from '../../types/mesh';
 import type { VolumeGeometry } from '../../types/volume';
 import { isWebGl2Available } from '../../utils/browserSupport';
 import { formatBand } from '../surface-extraction/surfaceParams';
 import type { ThresholdPresetId } from '../surface-extraction/thresholdPresets';
+import { clippingPlaneInScene, type ClippingSettings } from './clipping';
 import { SceneController, type SceneStats } from './SceneController';
 import styles from './Viewport3D.module.css';
 
@@ -14,6 +16,11 @@ export interface Viewport3DProps {
   surfaces: readonly SurfaceMesh[];
   hiddenPresetIds: readonly ThresholdPresetId[];
   surfaceStatus: SurfaceStatus;
+  clipping: ClippingSettings;
+  landmarks: readonly Landmark[];
+  selectedLandmarkIds: readonly (string | null)[];
+  /** Two selected landmarks and their formatted distance, or null. */
+  measurement: { startId: string; endId: string; label: string } | null;
 }
 
 /** Development-only hook for the e2e suite (pixels and scene counts; no patient data). */
@@ -39,6 +46,10 @@ export function Viewport3D({
   surfaces,
   hiddenPresetIds,
   surfaceStatus,
+  clipping,
+  landmarks,
+  selectedLandmarkIds,
+  measurement,
 }: Viewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<SceneController | null>(null);
@@ -59,6 +70,7 @@ export function Viewport3D({
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.localClippingEnabled = true;
     renderer.domElement.className = styles.canvas;
     renderer.domElement.dataset.testid = 'viewport-3d-canvas';
     container.prepend(renderer.domElement);
@@ -98,6 +110,19 @@ export function Viewport3D({
   useEffect(() => {
     controllerRef.current?.setSurfaces(surfaces, hiddenIds);
   }, [surfaces, hiddenIds, rendererState]);
+
+  useEffect(() => {
+    controllerRef.current?.setClipping(clipping.enabled ? clippingPlaneInScene(clipping) : null);
+  }, [clipping, rendererState]);
+
+  useEffect(() => {
+    controllerRef.current?.setAnnotations({
+      landmarks,
+      selectedIds: selectedLandmarkIds,
+      measurement,
+    });
+    // geometry: marker size depends on the volume frame.
+  }, [landmarks, selectedLandmarkIds, measurement, geometry, rendererState]);
 
   if (rendererState !== 'ready') {
     return (

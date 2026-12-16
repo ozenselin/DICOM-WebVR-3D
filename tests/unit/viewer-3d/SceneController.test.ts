@@ -11,6 +11,7 @@ function fakeRenderer() {
   const renderer = {
     domElement: document.createElement('canvas'),
     autoClear: true,
+    localClippingEnabled: false,
     info: {} as RendererLike['info'],
     render: vi.fn(),
     setSize: vi.fn(),
@@ -90,7 +91,7 @@ describe('SceneController', () => {
     const controller = new SceneController(fakeRenderer());
     controller.setVolume(geometry);
     controller.setSurfaces([surface('a', 'arteries'), surface('b', 'bone')], new Set(['b']));
-    expect(controller.stats()).toEqual({
+    expect(controller.stats()).toMatchObject({
       surfaceMeshCount: 2,
       visibleSurfaceCount: 1,
       triangleCount: 1,
@@ -164,5 +165,82 @@ describe('SceneController', () => {
     controller.dispose();
     expect(renderer.render).not.toHaveBeenCalled();
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  describe('clipping and annotations', () => {
+    const landmark = (id: string, worldLpsMm: [number, number, number]) => ({
+      id,
+      label: id,
+      sliceIndex: 0,
+      pixelColumn: 0,
+      pixelRow: 0,
+      worldLpsMm,
+      createdAtIso: '2026-01-01T00:00:00.000Z',
+    });
+
+    it('clips surface materials only, including surfaces added later, and shows the cue', () => {
+      const controller = new SceneController(fakeRenderer());
+      controller.setVolume(geometry);
+      controller.setSurfaces([surface('a', 'arteries')], new Set());
+      controller.setClipping({ normal: [0, 0, -1], constant: 0 });
+      controller.setSurfaces([surface('a', 'arteries'), surface('b', 'bone')], new Set());
+      for (const mesh of meshes(controller)) {
+        const planes = (
+          mesh.material as { clippingPlanes: { normal: Vector3; constant: number }[] }
+        ).clippingPlanes;
+        expect(planes).toHaveLength(1);
+        expect(planes[0].normal.toArray()).toEqual([0, 0, -1]);
+      }
+      expect(controller.stats().clippingEnabled).toBe(true);
+      controller.setClipping(null);
+      for (const mesh of meshes(controller)) {
+        expect((mesh.material as { clippingPlanes: unknown[] }).clippingPlanes).toEqual([]);
+      }
+      expect(controller.stats().clippingEnabled).toBe(false);
+      controller.dispose();
+    });
+
+    it('places markers at the landmark LPS positions and draws the measurement line', () => {
+      const controller = new SceneController(fakeRenderer());
+      controller.setVolume(geometry);
+      controller.setAnnotations({
+        landmarks: [landmark('A', [1, 2, 3]), landmark('B', [-4, 0, 3])],
+        selectedIds: ['A', 'B'],
+        measurement: { startId: 'A', endId: 'B', label: 'A → B: 5.4 mm' },
+      });
+      expect(controller.stats()).toMatchObject({
+        landmarkMarkerCount: 2,
+        measurementLineVisible: true,
+      });
+      // Marker world position = LPS → scene (centre is the LPS origin here), whatever the camera does.
+      controller.camera.position.set(123, -45, 67);
+      controller.controls.update();
+      let marker: Mesh | undefined;
+      controller.scene.traverse((o) => {
+        if (o.name === 'landmark:A') marker = o as Mesh;
+      });
+      if (!marker) throw new Error('marker not found');
+      marker.updateWorldMatrix(true, false);
+      const world = new Vector3().setFromMatrixPosition(marker.matrixWorld);
+      expect(world.toArray().map((v) => v + 0)).toEqual([1, 3, -2]);
+
+      controller.setAnnotations({ landmarks: [], selectedIds: [], measurement: null });
+      expect(controller.stats()).toMatchObject({
+        landmarkMarkerCount: 0,
+        measurementLineVisible: false,
+      });
+      controller.dispose();
+    });
+
+    it('hides the measurement line when an endpoint is missing', () => {
+      const controller = new SceneController(fakeRenderer());
+      controller.setAnnotations({
+        landmarks: [landmark('A', [0, 0, 0])],
+        selectedIds: ['A', 'B'],
+        measurement: { startId: 'A', endId: 'B', label: 'x' },
+      });
+      expect(controller.stats().measurementLineVisible).toBe(false);
+      controller.dispose();
+    });
   });
 });

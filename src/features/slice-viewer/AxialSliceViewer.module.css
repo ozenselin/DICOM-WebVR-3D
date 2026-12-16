@@ -15,13 +15,53 @@
   background: var(--color-viewport-2d);
 }
 
+.stage {
+  position: relative;
+  width: 100%;
+}
+
 .canvas {
   display: block;
   width: 100%;
-  max-height: 60vh;
-  object-fit: contain;
+  height: 100%;
   image-rendering: pixelated;
   cursor: crosshair;
+}
+
+.placing {
+  cursor: cell;
+}
+
+.markers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.marker,
+.markerSelected {
+  fill: none;
+  stroke: var(--color-landmark);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.markerSelected {
+  fill: rgba(243, 198, 108, 0.35);
+  stroke-width: 2.5px;
+}
+
+.markerLabel {
+  fill: var(--color-landmark);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: rgba(5, 8, 13, 0.85);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
 }
 
 .overlayTopLeft,

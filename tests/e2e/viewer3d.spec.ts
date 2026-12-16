@@ -13,7 +13,14 @@ const primaryZip = resolve(process.env.DICOM_PRIMARY_ZIP ?? 'sample-data/CTA_HEA
 declare global {
   interface Window {
     __dicomWebvrScene?: {
-      stats: () => { surfaceMeshCount: number; visibleSurfaceCount: number; triangleCount: number };
+      stats: () => {
+        surfaceMeshCount: number;
+        visibleSurfaceCount: number;
+        triangleCount: number;
+        landmarkMarkerCount: number;
+        measurementLineVisible: boolean;
+        clippingEnabled: boolean;
+      };
       gpuMemory: () => { geometries: number; textures: number };
       sample: () => { foregroundFraction: number; hash: number };
     };

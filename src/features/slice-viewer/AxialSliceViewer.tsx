@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import type { Landmark } from '../../types/annotations';
 import type { CtVolume } from '../../types/volume';
 import { dot } from '../../utils/sliceGeometry';
 import { voxelIndex, voxelToLps } from '../../utils/volumeGeometry';
@@ -18,6 +19,11 @@ export interface AxialSliceViewerProps {
   /** Relative step (wheel); applied by the reducer so rapid events never read a stale index. */
   onSliceStep: (delta: number) => void;
   onWindowLevelChange: (windowLevel: WindowLevel) => void;
+  landmarks?: readonly Landmark[];
+  selectedLandmarkIds?: readonly (string | null)[];
+  /** When true, a click on the slice calls onPlaceLandmark with the pixel under the cursor. */
+  landmarkMode?: boolean;
+  onPlaceLandmark?: (pixelColumn: number, pixelRow: number) => void;
 }
 
 interface CursorSample {
@@ -39,6 +45,10 @@ export function AxialSliceViewer({
   onSliceChange,
   onSliceStep,
   onWindowLevelChange,
+  landmarks = [],
+  selectedLandmarkIds = [],
+  landmarkMode = false,
+  onPlaceLandmark,
 }: AxialSliceViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cursor, setCursor] = useState<CursorSample | null>(null);
@@ -77,17 +87,34 @@ export function AxialSliceViewer({
     WINDOW_PRESETS.find((p) => p.window === windowLevel.window && p.level === windowLevel.level)
       ?.id ?? CUSTOM_PRESET;
 
-  const onMouseMove = (event: MouseEvent<HTMLCanvasElement>) => {
+  /** Pixel under the pointer; the canvas box always has the image's aspect ratio (see .stage). */
+  const pixelAt = (event: MouseEvent<HTMLCanvasElement>): [number, number] | null => {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    if (rect.width === 0 || rect.height === 0) return null;
     const x = Math.floor(((event.clientX - rect.left) / rect.width) * columns);
     const y = Math.floor(((event.clientY - rect.top) / rect.height) * rows);
-    if (x < 0 || y < 0 || x >= columns || y >= rows) {
+    return x < 0 || y < 0 || x >= columns || y >= rows ? null : [x, y];
+  };
+
+  const onMouseMove = (event: MouseEvent<HTMLCanvasElement>) => {
+    const pixel = pixelAt(event);
+    if (!pixel) {
       setCursor(null);
       return;
     }
+    const [x, y] = pixel;
     setCursor({ x, y, hu: volume.huData[voxelIndex(geometry, x, y, sliceIndex)] });
   };
+
+  const onClick = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (!landmarkMode || !onPlaceLandmark) return;
+    const pixel = pixelAt(event);
+    if (pixel) onPlaceLandmark(pixel[0], pixel[1]);
+  };
+
+  const onThisSlice = landmarks.filter((l) => l.sliceIndex === sliceIndex);
+  const physicalAspect = (columns * colSpacing) / (rows * rowSpacing);
+  const markerRadius = Math.max(columns, rows) / 70;
 
   const setWindow = (value: number) => {
     if (Number.isFinite(value)) {
@@ -101,17 +128,53 @@ export function AxialSliceViewer({
   return (
     <section className={styles.viewer} aria-label="Axial slice viewer">
       <div className={styles.viewport}>
-        <canvas
-          ref={canvasRef}
-          className={styles.canvas}
-          width={columns}
-          height={rows}
-          style={{ aspectRatio: `${columns * colSpacing} / ${rows * rowSpacing}` }}
-          data-testid="axial-canvas"
-          aria-label={`Axial slice ${sliceIndex + 1} of ${sliceCount}`}
-          onMouseMove={onMouseMove}
-          onMouseLeave={() => setCursor(null)}
-        />
+        <div
+          className={styles.stage}
+          style={{
+            aspectRatio: `${columns * colSpacing} / ${rows * rowSpacing}`,
+            maxWidth: `calc(60vh * ${physicalAspect})`,
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            className={[styles.canvas, landmarkMode ? styles.placing : ''].join(' ')}
+            width={columns}
+            height={rows}
+            data-testid="axial-canvas"
+            aria-label={`Axial slice ${sliceIndex + 1} of ${sliceCount}`}
+            onMouseMove={onMouseMove}
+            onMouseLeave={() => setCursor(null)}
+            onClick={onClick}
+          />
+          <svg
+            className={styles.markers}
+            viewBox={`0 0 ${columns} ${rows}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {onThisSlice.map((l) => {
+              const selected = selectedLandmarkIds.includes(l.id);
+              return (
+                <g key={l.id} data-testid="slice-landmark-marker">
+                  <circle
+                    cx={l.pixelColumn + 0.5}
+                    cy={l.pixelRow + 0.5}
+                    r={markerRadius * (selected ? 1.4 : 1)}
+                    className={selected ? styles.markerSelected : styles.marker}
+                  />
+                  <text
+                    x={l.pixelColumn + 0.5 + markerRadius * 1.8}
+                    y={l.pixelRow + 0.5 - markerRadius * 1.2}
+                    className={styles.markerLabel}
+                    style={{ fontSize: markerRadius * 3.2 }}
+                  >
+                    {l.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
         <span className={styles.overlayTopLeft}>Axial</span>
         <span className={styles.overlayBottomLeft} data-testid="slice-label">
           Slice {sliceIndex + 1} / {sliceCount} · {slicePositionMm.toFixed(1)} mm

@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   LPS_TO_SCENE_ROTATION,
   lpsToScene,
-  lpsToSceneMatrix,
   sceneToLps,
   volumeCentreLps,
   volumeSceneBounds,
 } from '../../../src/features/viewer-3d/sceneCoordinates';
+import { lpsToSceneMatrix } from '../../../src/features/viewer-3d/sceneMatrix';
 import { axialGeometry } from '../../fixtures/syntheticVolume';
 
 const origin = [0, 0, 0];

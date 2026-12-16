@@ -195,6 +195,13 @@ Implementation notes (M4, `src/features/viewer-3d/`):
 - `Viewport3D` is loaded lazily (`React.lazy`), so Three.js (~575 kB) is not in the initial bundle (~250 kB). In development only, it exposes `window.__dicomWebvrScene` (scene counts, GPU memory counts, and a pixel sample read with `readPixels` straight after a render) for the e2e suite. The hook carries no patient data and does not exist in production builds.
 - Layout: the app shell's main row is `minmax(0, 1fr)` and its children have explicit grid rows. Without this, the hidden desktop notice shifted auto-placement, and the workbench grew with the side-panel content, resizing the 3D canvas.
 
+Implementation notes (M5, `src/features/viewer-3d/clipping.ts`, `src/features/measurement/`):
+
+- Clipping: one plane, chosen from the three anatomical planes. The settings (`axis`, `removeSide`, `offsetMm` from the volume centre, clamped to the volume extent) are converted to the scene by `clippingPlaneInScene` through the same LPS → scene transform. A plane is set on the surface materials only (`clippingPlanes`, `renderer.localClippingEnabled = true`), so landmarks, the measurement line and labels are never clipped. A faint cyan quad with an outline shows where the plane is. There is still no capping.
+- Landmarks: "Add landmark" toggles placement mode (Esc exits). A click on the axial canvas maps to the integer pixel under the cursor, then through `voxelToLps` to `worldLpsMm`. The canvas and the SVG marker overlay share one stage box sized to the slice's physical aspect ratio. This prevents letterboxing, which would otherwise offset the click-to-pixel mapping. Markers show on their own slice in 2D and as always-on-top amber spheres with text labels in 3D. The list (left panel) supports select, rename, delete and jumping to the landmark's slice.
+- Distance: a new landmark is auto-selected (the newest two are kept), so placing two points gives a distance at once. The distance is derived from LPS coordinates (`measurementForSelection`), never from scene units or screen pixels. It is unchanged by camera movement (checked in e2e), and the right panel labels it as a manual straight-line distance, not an automated or clinical measurement. A dashed line with a midpoint label joins the pair in 3D.
+- Bundling: `sceneCoordinates.ts` must stay free of three (the panels import it). The Three.js `Matrix4` form lives in `sceneMatrix.ts`.
+
 ## 7. Performance and memory controls
 
 - V1 maximum compressed ZIP: 200 MB.

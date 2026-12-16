@@ -212,4 +212,67 @@ describe('appReducer', () => {
       expect(state.activeSurfaces).toEqual([]);
     });
   });
+
+  describe('landmarks and clipping', () => {
+    const landmark = (id: string) => ({
+      id,
+      label: `Point ${id}`,
+      sliceIndex: 1,
+      pixelColumn: 1,
+      pixelRow: 1,
+      worldLpsMm: [1, 1, 1] as [number, number, number],
+      createdAtIso: '2026-01-01T00:00:00.000Z',
+    });
+
+    it('adds landmarks and selects the newest two', () => {
+      let state = withVolume();
+      for (const id of ['A', 'B', 'C']) {
+        state = appReducer(state, { type: 'landmark-added', landmark: landmark(id) });
+      }
+      expect(state.landmarks.map((l) => l.id)).toEqual(['A', 'B', 'C']);
+      expect(state.selectedLandmarkIds).toEqual(['B', 'C']);
+    });
+
+    it('ignores landmarks and add mode without a volume', () => {
+      expect(appReducer(initialAppState, { type: 'landmark-added', landmark: landmark('A') })).toBe(
+        initialAppState,
+      );
+      expect(appReducer(initialAppState, { type: 'landmark-mode-set', enabled: true })).toBe(
+        initialAppState,
+      );
+    });
+
+    it('renames with sanitising and removes from list and selection', () => {
+      let state = appReducer(withVolume(), { type: 'landmark-added', landmark: landmark('A') });
+      state = appReducer(state, { type: 'landmark-added', landmark: landmark('B') });
+      state = appReducer(state, { type: 'landmark-renamed', id: 'A', label: '  Carotid  ' });
+      expect(state.landmarks[0].label).toBe('Carotid');
+      state = appReducer(state, { type: 'landmark-renamed', id: 'A', label: '   ' });
+      expect(state.landmarks[0].label).toBe('Carotid');
+      state = appReducer(state, { type: 'landmark-removed', id: 'A' });
+      expect(state.landmarks.map((l) => l.id)).toEqual(['B']);
+      expect(state.selectedLandmarkIds).toEqual(['B', null]);
+    });
+
+    it('toggles selection only for existing landmarks', () => {
+      let state = appReducer(withVolume(), { type: 'landmark-added', landmark: landmark('A') });
+      state = appReducer(state, { type: 'landmark-selection-toggled', id: 'A' });
+      expect(state.selectedLandmarkIds).toEqual([null, null]);
+      expect(appReducer(state, { type: 'landmark-selection-toggled', id: 'nope' })).toBe(state);
+    });
+
+    it('changes clipping and resets annotations for a new volume', () => {
+      let state = appReducer(withVolume(), {
+        type: 'clipping-changed',
+        changes: { enabled: true, offsetMm: 12 },
+      });
+      state = appReducer(state, { type: 'landmark-added', landmark: landmark('A') });
+      state = appReducer(state, { type: 'landmark-mode-set', enabled: true });
+      expect(state.clipping).toMatchObject({ enabled: true, offsetMm: 12, axis: 'coronal' });
+      state = appReducer(state, { type: 'volume-ready', volume: volume() });
+      expect(state.landmarks).toEqual([]);
+      expect(state.landmarkMode).toBe(false);
+      expect(state.clipping.enabled).toBe(false);
+    });
+  });
 });

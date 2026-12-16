@@ -10,9 +10,10 @@
  *
  * The default camera sits on +z looking at the face, so the patient's right
  * appears on the viewer's left, as in an anterior radiological view.
- * Mesh arrays stay in LPS; only the model group's matrix applies this.
+ * Mesh arrays stay in LPS; only the model group's matrix applies this
+ * (sceneMatrix.ts). This module stays free of three so UI panels can use it
+ * without pulling Three.js into the eagerly loaded bundle.
  */
-import { Matrix4 } from 'three';
 import type { VolumeGeometry } from '../../types/volume';
 import { voxelToLps } from '../../utils/volumeGeometry';
 
@@ -35,20 +36,6 @@ export function lpsToScene(point: readonly number[], centreLps: readonly number[
 /** Inverse of lpsToScene (used for picking in later milestones). */
 export function sceneToLps(point: readonly number[], centreLps: readonly number[]): Vec3 {
   return [point[0] + centreLps[0], -point[2] + centreLps[1], point[1] + centreLps[2]];
-}
-
-/** Matrix4 equivalent of lpsToScene, for the model group. */
-export function lpsToSceneMatrix(centreLps: readonly number[]): Matrix4 {
-  const [r0, r1, r2] = LPS_TO_SCENE_ROTATION;
-  // prettier-ignore
-  const rotation = new Matrix4().set(
-    r0[0], r0[1], r0[2], 0,
-    r1[0], r1[1], r1[2], 0,
-    r2[0], r2[1], r2[2], 0,
-    0, 0, 0, 1,
-  );
-  const translation = new Matrix4().makeTranslation(-centreLps[0], -centreLps[1], -centreLps[2]);
-  return rotation.multiply(translation);
 }
 
 /** LPS positions of the eight outer voxel-centre corners of the volume. */

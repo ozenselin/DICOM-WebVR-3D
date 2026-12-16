@@ -137,9 +137,10 @@ export interface DistanceMeasurement {
   endLandmarkId: string;
   distanceMm: number;
   method: "euclidean-world-coordinate";
-  createdAtIso: string;
 }
 ```
+
+Landmarks (M5, `src/types/annotations.ts`, `src/features/measurement/landmarks.ts`) are placed on the axial slice: `pixelColumn`/`pixelRow` are integer voxel indices of the clicked pixel and `worldLpsMm = voxelToLps(geometry, pixelColumn, pixelRow, sliceIndex)`. Positions outside the volume are rejected. Default labels are `Point A` … `Point Z` (the first free letter), then `Point 27`, …; labels are trimmed, whitespace-collapsed and capped at 24 characters. `DistanceMeasurement` is **derived, not stored**: `measurementForSelection(landmarks, selectedLandmarkIds)` returns the Euclidean distance between the two selected landmarks' `worldLpsMm` (id `<startId>→<endId>`), or `null`. It therefore has no `createdAtIso` and can never go stale after a rename or delete. (Changed in M5.)
 
 `SeriesSummary` describes every series found in a ZIP, eligible or not, so the importer can explain rejections (for example `Modality MR is not supported; V1 supports CT only.`). This is why `modality`, `transferSyntaxUid` and `estimatedSliceSpacingMm` are wider than in `DicomInstanceMetadata`, which only ever holds validated instances. (Changed in M1.)
 
@@ -246,7 +247,7 @@ Volume assembly (M2, `src/utils/volumeGeometry.ts`) requires a regular, unsheare
 
 DICOM patient coordinates are LPS. Pick one explicit conversion into the Three.js scene coordinate convention (for example LPS to RAS, then scene axes). Put it in one tested utility and never apply additional unexplained sign flips in rendering components. All measurements must be calculated in one patient/world coordinate system before display.
 
-Chosen convention (M4, `src/features/viewer-3d/sceneCoordinates.ts`): scene `+x` = patient Left, `+y` = Superior, `+z` = Anterior, i.e. `scene = R · (p − c)` with `R = [[1,0,0],[0,0,1],[0,−1,0]]` (a proper rotation, det +1) and `c` = LPS centre of the volume (`volumeCentreLps`). Mesh arrays stay in LPS; only the model group's matrix (`lpsToSceneMatrix`) applies `R` and `c`. The default camera is on `+z` with `+y` up (anterior view: patient right on the viewer's left). `sceneToLps` is the inverse, for picking. Measurements are computed in LPS, never in scene units.
+Chosen convention (M4, `src/features/viewer-3d/sceneCoordinates.ts`): scene `+x` = patient Left, `+y` = Superior, `+z` = Anterior, i.e. `scene = R · (p − c)` with `R = [[1,0,0],[0,0,1],[0,−1,0]]` (a proper rotation, det +1) and `c` = LPS centre of the volume (`volumeCentreLps`). Mesh arrays stay in LPS; only the model group's matrix (`lpsToSceneMatrix`, `sceneMatrix.ts`) applies `R` and `c`. The default camera is on `+z` with `+y` up (anterior view: patient right on the viewer's left). `sceneToLps` is the inverse, for picking. Measurements are computed in LPS, never in scene units.
 
 ## 6. In-memory application state
 
@@ -269,8 +270,8 @@ export interface AppState {
   activeVolume: CtVolume | null;
   activeSurfaces: SurfaceMesh[];
   landmarks: Landmark[];
-  measurements: DistanceMeasurement[];
-  selectedLandmarkIds: [string | null, string | null];
+  selectedLandmarkIds: [string | null, string | null]; // [start, end]; the newest two picks
+  landmarkMode: boolean; // "Add landmark" placement mode (M5)
   selectedSliceIndex: number;
   windowLevel: { window: number; level: number };
   threshold: ThresholdSettings;
@@ -279,11 +280,18 @@ export interface AppState {
     | { state: "generating"; presetId; label; minimumHu; maximumHu; stage: SurfaceStage | null }
     | { state: "empty" | "error"; message: string };
   hiddenPresetIds: ThresholdPreset["id"][]; // display-only surface visibility (M4)
-  clipping: { enabled: boolean; offset: number; normal: [number, number, number] };
+  clipping: ClippingSettings; // src/features/viewer-3d/clipping.ts (M5)
+}
+
+interface ClippingSettings {
+  enabled: boolean;
+  axis: "axial" | "coronal" | "sagittal"; // plane normal along LPS +S, +A (−P), +L
+  removeSide: "positive" | "negative";   // which side of the plane is cut away
+  offsetMm: number;                      // plane position along the axis, from the volume centre
 }
 ```
 
-Fields are added with their milestone; as of M4 `src/app/appState.ts` implements everything above except `landmarks`, `measurements`, `selectedLandmarkIds` and `clipping`. `activeSurfaces` holds at most one surface per preset (regenerating replaces it) and is cleared when a new volume loads.
+As of M5 `src/app/appState.ts` implements every field above. `measurements` was dropped from state: the single active distance is derived from `selectedLandmarkIds` (see `DistanceMeasurement`). Placing a landmark auto-selects it (newest two kept), so two clicks give a distance. Deleting a landmark also removes it from the selection. `clipping` replaces the earlier `{ enabled, offset, normal }` draft: V1 offers only the three anatomical planes, and `offsetMm` is clamped to the volume's extent along the axis (`clippingRangeMm`). `clippingPlaneInScene` converts it to a Three.js plane (`normal · p + constant ≥ 0` is kept) in scene coordinates. Clipping applies to surface meshes only; landmarks, the measurement line and labels are never clipped. Landmarks, selection, mode and clipping reset when a new volume loads. `activeSurfaces` holds at most one surface per preset (regenerating replaces it) and is cleared when a new volume loads.
 
 Worker messages should be discriminated unions with a job ID so stale work can be ignored when a case is cleared or a new threshold request supersedes an old one.
 

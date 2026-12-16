@@ -91,4 +91,56 @@ describe('AxialSliceViewer', () => {
     fireEvent.mouseLeave(canvas);
     expect(screen.getByTestId('hu-readout')).toHaveTextContent('HU —');
   });
+
+  describe('landmarks', () => {
+    const landmark = (id: string, sliceIndex: number) => ({
+      id,
+      label: `Point ${id}`,
+      sliceIndex,
+      pixelColumn: 1,
+      pixelRow: 2,
+      worldLpsMm: [0, 0, 0] as [number, number, number],
+      createdAtIso: '2026-01-01T00:00:00.000Z',
+    });
+
+    function renderWith(landmarkMode: boolean) {
+      const onPlaceLandmark = vi.fn();
+      render(
+        <AxialSliceViewer
+          volume={volume()}
+          sliceIndex={2}
+          windowLevel={{ window: 400, level: 40 }}
+          onSliceChange={vi.fn()}
+          onSliceStep={vi.fn()}
+          onWindowLevelChange={vi.fn()}
+          landmarks={[landmark('A', 2), landmark('B', 3)]}
+          selectedLandmarkIds={['A', null]}
+          landmarkMode={landmarkMode}
+          onPlaceLandmark={onPlaceLandmark}
+        />,
+      );
+      const canvas = screen.getByTestId('axial-canvas');
+      canvas.getBoundingClientRect = () => new DOMRect(0, 0, 30, 40);
+      return { onPlaceLandmark, canvas };
+    }
+
+    it('places a landmark at the clicked pixel only in add-landmark mode', () => {
+      const placing = renderWith(true);
+      fireEvent.click(placing.canvas, { clientX: 25, clientY: 15 });
+      expect(placing.onPlaceLandmark).toHaveBeenCalledWith(2, 1);
+    });
+
+    it('ignores clicks outside add-landmark mode', () => {
+      const viewing = renderWith(false);
+      fireEvent.click(viewing.canvas, { clientX: 25, clientY: 15 });
+      expect(viewing.onPlaceLandmark).not.toHaveBeenCalled();
+    });
+
+    it('marks only the landmarks on the current slice', () => {
+      renderWith(false);
+      const markers = screen.getAllByTestId('slice-landmark-marker');
+      expect(markers).toHaveLength(1);
+      expect(markers[0]).toHaveTextContent('Point A');
+    });
+  });
 });

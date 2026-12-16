@@ -1,0 +1,180 @@
+.section {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--border);
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  font-weight: 650;
+}
+
+.instruction {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-landmark);
+  border-radius: var(--radius-card);
+  color: var(--color-landmark);
+  font-size: var(--font-size-label);
+}
+
+.helper {
+  margin: 0;
+  font-size: var(--font-size-helper);
+  color: var(--color-text-subtle);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item,
+.itemSelected {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: var(--border);
+  border-radius: var(--radius-card);
+  background: var(--color-panel-raised);
+}
+
+.itemSelected {
+  border-color: var(--color-landmark);
+}
+
+.itemRow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.selectButton,
+.iconButton,
+.labelInput {
+  min-height: 28px;
+  border: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-label);
+}
+
+.selectButton {
+  min-width: 56px;
+  padding: 0 var(--space-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.selectButton[aria-pressed='true'] {
+  border-color: var(--color-landmark);
+  color: var(--color-landmark);
+}
+
+.iconButton {
+  width: 28px;
+  cursor: pointer;
+  color: var(--color-text-muted);
+}
+
+.iconButton:hover {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.labelInput {
+  min-width: 0;
+  padding: 0 var(--space-2);
+}
+
+.meta {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-helper);
+  color: var(--color-text-muted);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.readout {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-landmark);
+  border-radius: var(--radius-card);
+}
+
+.readoutLabel {
+  font-size: var(--font-size-label);
+  color: var(--color-text-muted);
+}
+
+.readoutValue {
+  font-family: var(--font-mono);
+  color: var(--color-landmark);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-label);
+}
+
+.check input {
+  accent-color: var(--color-primary);
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field select {
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  border: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--color-panel-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-label);
+}
+
+.field input[type='range'] {
+  width: 100%;
+  accent-color: var(--color-primary);
+}
+
+.label {
+  font-size: var(--font-size-label);
+  color: var(--color-text-muted);
+}

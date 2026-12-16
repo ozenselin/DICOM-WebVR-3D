@@ -2,7 +2,10 @@
  * Application state (schema.md §6). Fields for surfaces, landmarks,
  * thresholds and clipping are added with their milestones (M3–M5).
  */
+import { sanitizeLandmarkLabel, toggleSelection } from '../features/measurement/landmarks';
 import type { SurfaceStage } from '../features/surface-extraction/surfaceParams';
+import { DEFAULT_CLIPPING, type ClippingSettings } from '../features/viewer-3d/clipping';
+import type { Landmark } from '../types/annotations';
 import {
   DEFAULT_THRESHOLD,
   thresholdSettingsFor,
@@ -45,6 +48,12 @@ export interface AppState {
   surfaceStatus: SurfaceStatus;
   /** Presets whose surface is hidden in the 3D view (visibility is display-only). */
   hiddenPresetIds: ThresholdPresetId[];
+  landmarks: Landmark[];
+  /** Two selection slots; the distance is shown when both are set. */
+  selectedLandmarkIds: [string | null, string | null];
+  /** Add-landmark mode: a click on the axial slice places a landmark. */
+  landmarkMode: boolean;
+  clipping: ClippingSettings;
 }
 
 export const initialAppState: AppState = {
@@ -60,6 +69,10 @@ export const initialAppState: AppState = {
   activeSurfaces: [],
   surfaceStatus: { state: 'idle' },
   hiddenPresetIds: [],
+  landmarks: [],
+  selectedLandmarkIds: [null, null],
+  landmarkMode: false,
+  clipping: DEFAULT_CLIPPING,
 };
 
 export type AppAction =
@@ -87,6 +100,12 @@ export type AppAction =
   | { type: 'surface-failed'; kind: 'empty' | 'error'; message: string }
   | { type: 'surface-cancelled' }
   | { type: 'surface-visibility-toggled'; presetId: ThresholdPresetId }
+  | { type: 'landmark-mode-set'; enabled: boolean }
+  | { type: 'landmark-added'; landmark: Landmark }
+  | { type: 'landmark-renamed'; id: string; label: string }
+  | { type: 'landmark-removed'; id: string }
+  | { type: 'landmark-selection-toggled'; id: string }
+  | { type: 'clipping-changed'; changes: Partial<ClippingSettings> }
   | { type: 'case-cleared' };
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -123,6 +142,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         activeSurfaces: [],
         surfaceStatus: { state: 'idle' },
         hiddenPresetIds: [],
+        landmarks: [],
+        selectedLandmarkIds: [null, null],
+        landmarkMode: false,
+        clipping: DEFAULT_CLIPPING,
         selectedSeriesUid: action.volume.seriesInstanceUid,
         selectedSliceIndex: Math.floor(sliceCount / 2),
       };
@@ -175,6 +198,39 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ? state.hiddenPresetIds.filter((id) => id !== action.presetId)
           : [...state.hiddenPresetIds, action.presetId],
       };
+    case 'landmark-mode-set':
+      return state.activeVolume ? { ...state, landmarkMode: action.enabled } : state;
+    case 'landmark-added': {
+      if (!state.activeVolume) return state;
+      return {
+        ...state,
+        landmarks: [...state.landmarks, action.landmark],
+        // The new landmark joins the selection, so placing two shows their distance.
+        selectedLandmarkIds: toggleSelection(state.selectedLandmarkIds, action.landmark.id),
+      };
+    }
+    case 'landmark-renamed':
+      return {
+        ...state,
+        landmarks: state.landmarks.map((l) =>
+          l.id === action.id ? { ...l, label: sanitizeLandmarkLabel(action.label, l.label) } : l,
+        ),
+      };
+    case 'landmark-removed': {
+      const [first, second] = state.selectedLandmarkIds;
+      const kept = [first, second].filter((id) => id !== null && id !== action.id);
+      return {
+        ...state,
+        landmarks: state.landmarks.filter((l) => l.id !== action.id),
+        selectedLandmarkIds: [kept[0] ?? null, kept[1] ?? null],
+      };
+    }
+    case 'landmark-selection-toggled':
+      return state.landmarks.some((l) => l.id === action.id)
+        ? { ...state, selectedLandmarkIds: toggleSelection(state.selectedLandmarkIds, action.id) }
+        : state;
+    case 'clipping-changed':
+      return { ...state, clipping: { ...state.clipping, ...action.changes } };
     case 'case-cleared':
       return initialAppState;
   }

@@ -1,5 +1,13 @@
-import { lazy, Suspense, useCallback } from 'react';
+import { lazy, Suspense, useCallback, useMemo } from 'react';
+import { LandmarksPanel } from '../features/measurement/LandmarksPanel';
+import {
+  createLandmark,
+  measurementForSelection,
+  nextLandmarkLabel,
+} from '../features/measurement/landmarks';
+import { MeasurementPanel } from '../features/measurement/MeasurementPanel';
 import { AxialSliceViewer } from '../features/slice-viewer/AxialSliceViewer';
+import { ClippingPanel } from '../features/viewer-3d/ClippingPanel';
 import { StructuresPanel } from '../features/surface-extraction/StructuresPanel';
 import type { WindowLevel } from '../features/slice-viewer/windowLevel';
 import type { CtVolume } from '../types/volume';
@@ -31,6 +39,32 @@ export function Workbench({ volume }: { volume: CtVolume }) {
   );
   const { geometry } = volume;
   const [columns, rows, slices] = geometry.dimensions;
+  const { landmarks, selectedLandmarkIds, selectedSliceIndex } = state;
+
+  const onPlaceLandmark = useCallback(
+    (pixelColumn: number, pixelRow: number) => {
+      const landmark = createLandmark(
+        geometry,
+        selectedSliceIndex,
+        pixelColumn,
+        pixelRow,
+        nextLandmarkLabel(landmarks),
+      );
+      if (landmark) dispatch({ type: 'landmark-added', landmark });
+    },
+    [dispatch, geometry, landmarks, selectedSliceIndex],
+  );
+
+  const measurement = useMemo(() => {
+    const m = measurementForSelection(landmarks, selectedLandmarkIds);
+    if (!m) return null;
+    const name = (id: string) => landmarks.find((l) => l.id === id)?.label ?? '?';
+    return {
+      startId: m.startLandmarkId,
+      endId: m.endLandmarkId,
+      label: `${name(m.startLandmarkId)} → ${name(m.endLandmarkId)}: ${m.distanceMm.toFixed(1)} mm`,
+    };
+  }, [landmarks, selectedLandmarkIds]);
 
   return (
     <div className={styles.workbench}>
@@ -43,7 +77,12 @@ export function Workbench({ volume }: { volume: CtVolume }) {
           onSliceChange={onSliceChange}
           onSliceStep={onSliceStep}
           onWindowLevelChange={onWindowLevelChange}
+          landmarks={landmarks}
+          selectedLandmarkIds={selectedLandmarkIds}
+          landmarkMode={state.landmarkMode}
+          onPlaceLandmark={onPlaceLandmark}
         />
+        <LandmarksPanel />
       </aside>
 
       <section className={styles.viewport3d} aria-label="3D view">
@@ -53,12 +92,18 @@ export function Workbench({ volume }: { volume: CtVolume }) {
             surfaces={state.activeSurfaces}
             hiddenPresetIds={state.hiddenPresetIds}
             surfaceStatus={state.surfaceStatus}
+            clipping={state.clipping}
+            landmarks={landmarks}
+            selectedLandmarkIds={selectedLandmarkIds}
+            measurement={measurement}
           />
         </Suspense>
       </section>
 
       <aside className={styles.panel} aria-label="Structures and volume information">
         <StructuresPanel volume={volume} />
+        <ClippingPanel geometry={geometry} />
+        <MeasurementPanel />
         <h2 className={styles.panelTitle}>Volume</h2>
         <dl className={styles.facts} data-testid="volume-facts">
           <dt>Dimensions</dt>
