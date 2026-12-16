@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { appReducer, initialAppState, type AppState } from '../../src/app/appState';
+import type { SeriesSummary } from '../../src/types/dicom';
+import type { CtVolume } from '../../src/types/volume';
+
+function series(uid: string, eligible = true): SeriesSummary {
+  return {
+    seriesInstanceUid: uid,
+    seriesDescription: 'Synthetic',
+    modality: 'CT',
+    instanceCount: 3,
+    rows: 4,
+    columns: 3,
+    pixelSpacingMm: [0.9, 0.9],
+    estimatedSliceSpacingMm: 1,
+    transferSyntaxUid: '1.2.840.10008.1.2.1',
+    eligible,
+    rejectionReasons: eligible ? [] : ['Not CT'],
+  };
+}
+
+function volume(slices = 10): CtVolume {
+  return {
+    id: 'v',
+    seriesInstanceUid: '2.25.1',
+    geometry: {
+      dimensions: [3, 4, slices],
+      spacingMm: [1, 1, 1],
+      originLpsMm: [0, 0, 0],
+      columnAxisLps: [1, 0, 0],
+      rowAxisLps: [0, 1, 0],
+      sliceDirectionLps: [0, 0, 1],
+      indexConvention: 'x + columns * (y + rows * z)',
+      coordinateSystem: 'DICOM-LPS',
+    },
+    huData: new Float32Array(12 * slices),
+    minimumHu: -1000,
+    maximumHu: 1000,
+    photometricInterpretation: 'MONOCHROME2',
+    createdAtIso: '2026-01-01T00:00:00.000Z',
+    sourceInstanceCount: slices,
+  };
+}
+
+const withVolume = (): AppState =>
+  appReducer(initialAppState, { type: 'volume-ready', volume: volume() });
+
+describe('appReducer', () => {
+  it('starts an import from a clean state', () => {
+    const dirty: AppState = { ...withVolume(), importError: { code: 'not-a-zip', message: 'x' } };
+    const state = appReducer(dirty, { type: 'import-started' });
+    expect(state).toEqual({ ...initialAppState, importStatus: 'extracting' });
+  });
+
+  it('stays on the welcome view when exactly one series is eligible', () => {
+    const state = appReducer(initialAppState, {
+      type: 'series-found',
+      series: [series('a'), series('b', false)],
+    });
+    expect(state.view).toBe('welcome');
+    expect(state.seriesOptions).toHaveLength(2);
+  });
+
+  it('switches to series selection when several series are eligible', () => {
+    const state = appReducer(initialAppState, {
+      type: 'series-found',
+      series: [series('a'), series('b')],
+    });
+    expect(state.view).toBe('series-selection');
+  });
+
+  it('opens the workbench at the middle slice when the volume is ready', () => {
+    const state = withVolume();
+    expect(state.view).toBe('workbench');
+    expect(state.importStatus).toBe('ready');
+    expect(state.selectedSliceIndex).toBe(5);
+    expect(state.selectedSeriesUid).toBe('2.25.1');
+  });
+
+  it('clamps and rounds slice selection', () => {
+    expect(
+      appReducer(withVolume(), { type: 'slice-selected', sliceIndex: 99 }).selectedSliceIndex,
+    ).toBe(9);
+    expect(
+      appReducer(withVolume(), { type: 'slice-selected', sliceIndex: -3 }).selectedSliceIndex,
+    ).toBe(0);
+    expect(
+      appReducer(withVolume(), { type: 'slice-selected', sliceIndex: 2.4 }).selectedSliceIndex,
+    ).toBe(2);
+  });
+
+  it('applies successive relative steps from the current slice and clamps them', () => {
+    let state = withVolume();
+    state = appReducer(state, { type: 'slice-stepped', delta: 1 });
+    state = appReducer(state, { type: 'slice-stepped', delta: 1 });
+    expect(state.selectedSliceIndex).toBe(7);
+    expect(appReducer(state, { type: 'slice-stepped', delta: 50 }).selectedSliceIndex).toBe(9);
+  });
+
+  it('ignores slice selection without a volume', () => {
+    expect(appReducer(initialAppState, { type: 'slice-selected', sliceIndex: 3 })).toBe(
+      initialAppState,
+    );
+  });
+
+  it('records failures on the welcome view and drops the case', () => {
+    const state = appReducer(withVolume(), {
+      type: 'import-failed',
+      error: { code: 'volume-assembly-failed', message: 'nope' },
+    });
+    expect(state.view).toBe('welcome');
+    expect(state.activeVolume).toBeNull();
+    expect(state.importStatus).toBe('error');
+    expect(state.importError?.message).toBe('nope');
+  });
+
+  it('updates window/level without touching the volume', () => {
+    const before = withVolume();
+    const state = appReducer(before, {
+      type: 'window-level-changed',
+      windowLevel: { window: 1800, level: 400 },
+    });
+    expect(state.windowLevel).toEqual({ window: 1800, level: 400 });
+    expect(state.activeVolume).toBe(before.activeVolume);
+  });
+
+  it('clears the whole case', () => {
+    expect(appReducer(withVolume(), { type: 'case-cleared' })).toEqual(initialAppState);
+  });
+});

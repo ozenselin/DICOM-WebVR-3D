@@ -74,9 +74,10 @@ export interface CtVolume {
   id: string;
   seriesInstanceUid: string;
   geometry: VolumeGeometry;
-  huData: Float32Array;
+  huData: Float32Array;             // quantitative HU, never window/levelled
   minimumHu: number;
   maximumHu: number;
+  photometricInterpretation: "MONOCHROME1" | "MONOCHROME2"; // display-only: MONOCHROME1 inverts 2D grayscale
   createdAtIso: string;
   sourceInstanceCount: number;
 }
@@ -220,6 +221,14 @@ In `VolumeGeometry`, call the first triplet `columnAxisLps` (direction of increa
 
 Use physical positions projected onto the slice normal to estimate distance between adjacent instances. `SliceThickness` describes nominal reconstructed slice thickness and is not necessarily the same as centre-to-centre spacing. Measurements use the assembled volume geometry, not a guessed z spacing.
 
+Volume assembly (M2, `src/utils/volumeGeometry.ts`) requires a regular, unsheared stack and otherwise rejects the series with a reason:
+
+- slice spacing = median gap along `n`; every gap must be within `max(0.001 mm, 1 % of the median)` of it;
+- no two slices may share a position (gap ≤ 0.001 mm);
+- every slice origin must lie on the line through the first origin along `n` within 0.01 mm (rejects gantry tilt / shear).
+
+`VolumeGeometry.dimensions = [columns, rows, slices]`, `spacingMm = [columnSpacing, rowSpacing, sliceSpacing]`, `originLpsMm` = IPP of the first slice after the ascending sort, and `sliceDirectionLps = n`, so voxel `(x, y, z)` maps to `origin + x·spacingX·columnAxis + y·spacingY·rowAxis + z·spacingZ·n`.
+
 ### LPS and Three.js coordinates
 
 DICOM patient coordinates are LPS. Pick one explicit conversion into the Three.js scene coordinate convention (for example LPS to RAS, then scene axes). Put it in one tested utility and never apply additional unexplained sign flips in rendering components. All measurements must be calculated in one patient/world coordinate system before display.
@@ -239,7 +248,7 @@ export interface AppState {
     | "building-volume"
     | "ready"
     | "error";
-  importError: string | null;
+  importError: ImportError | null; // { code, message, details? } from src/types/import.ts
   seriesOptions: SeriesSummary[];
   selectedSeriesUid: string | null;
   activeVolume: CtVolume | null;
@@ -254,7 +263,20 @@ export interface AppState {
 }
 ```
 
+Fields are added with their milestone; as of M2 `src/app/appState.ts` implements `view` through `windowLevel` except `activeSurfaces`, `landmarks`, `measurements`, `selectedLandmarkIds`, `threshold` and `clipping`.
+
 Worker messages should be discriminated unions with a job ID so stale work can be ignored when a case is cleared or a new threshold request supersedes an old one.
+
+Import worker protocol (`src/workers/messages.ts`):
+
+| Direction | Message | Notes |
+| --- | --- | --- |
+| main → worker | `{ type: "inspect-zip", jobId, zipBuffer }` | `zipBuffer` is transferred. The worker retains the parsed instances of eligible series only. |
+| main → worker | `{ type: "build-volume", jobId, seriesInstanceUid }` | Builds from the retained instances; releases them after success. |
+| worker → main | `{ type: "import-progress", jobId, stage }` | `stage`: `extracting` · `parsing` · `validating` · `building-volume`. |
+| worker → main | `{ type: "inspect-zip-result", jobId, result: ImportResult }` | |
+| worker → main | `{ type: "build-volume-result", jobId, result: VolumeBuildResult }` | `VolumeBuildResult = { ok: true; volume: CtVolume } \| { ok: false; error: ImportError }`; `volume.huData.buffer` is transferred. Assembly failures use code `volume-assembly-failed`. |
+| worker → main | `{ type: "worker-failure", jobId, message }` | Unexpected exception; no file content is logged. |
 
 ## 7. Validation constraints
 

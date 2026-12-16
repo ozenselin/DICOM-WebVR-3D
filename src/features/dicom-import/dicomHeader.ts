@@ -32,6 +32,9 @@ export interface DicomHeaderFields {
   instanceNumber?: number;
   hasPixelData: boolean;
   pixelDataEncapsulated: boolean;
+  /** Byte offset and length of native Pixel Data within the file, when present. */
+  pixelDataOffset?: number;
+  pixelDataLength?: number;
 }
 
 export class DicomHeaderError extends Error {
@@ -80,6 +83,8 @@ export function readDicomHeader(bytes: Uint8Array): DicomHeaderFields {
     instanceNumber: decimalValues(dataSet, TAG.instanceNumber)?.[0],
     hasPixelData: pixelData !== undefined,
     pixelDataEncapsulated: pixelData?.encapsulatedPixelData === true,
+    pixelDataOffset: pixelData?.dataOffset,
+    pixelDataLength: pixelData?.length,
   };
 }
 

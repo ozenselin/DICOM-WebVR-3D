@@ -5,7 +5,7 @@
  * stale results after Clear Case or a superseding request (schema.md §6).
  * Messages are discriminated unions on `type`.
  */
-import type { ImportResult, ImportStage } from '../types/import';
+import type { ImportResult, ImportStage, VolumeBuildResult } from '../types/import';
 
 export interface PingRequest {
   type: 'ping';
@@ -24,7 +24,17 @@ export interface InspectZipRequest {
   zipBuffer: ArrayBuffer;
 }
 
-export type ImportWorkerRequest = InspectZipRequest;
+/**
+ * Main thread → import worker: build the CT volume for one eligible series
+ * from the most recent inspection. The HU buffer is transferred back.
+ */
+export interface BuildVolumeRequest {
+  type: 'build-volume';
+  jobId: string;
+  seriesInstanceUid: string;
+}
+
+export type ImportWorkerRequest = InspectZipRequest | BuildVolumeRequest;
 
 export interface ImportProgressMessage {
   type: 'import-progress';
@@ -38,6 +48,12 @@ export interface InspectZipResultMessage {
   result: ImportResult;
 }
 
+export interface BuildVolumeResultMessage {
+  type: 'build-volume-result';
+  jobId: string;
+  result: VolumeBuildResult;
+}
+
 /** An unexpected failure inside the worker (not a validation result). */
 export interface WorkerFailureMessage {
   type: 'worker-failure';
@@ -46,4 +62,4 @@ export interface WorkerFailureMessage {
 }
 
 export type ImportWorkerResponse =
-  ImportProgressMessage | InspectZipResultMessage | WorkerFailureMessage;
+  ImportProgressMessage | InspectZipResultMessage | BuildVolumeResultMessage | WorkerFailureMessage;

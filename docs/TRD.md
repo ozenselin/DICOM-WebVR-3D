@@ -145,7 +145,7 @@ The exact DICOM CT transformation is `output = stored value × Rescale Slope + R
 3. Require compatible Rows, Columns, Pixel Spacing, orientation, bit layout, transfer syntax, and rescale semantics.
 4. Calculate the slice normal from the two direction-cosine vectors in Image Orientation Patient.
 5. Calculate each slice's position projected onto the normal; sort by that scalar, not filename or Instance Number.
-6. Estimate inter-slice spacing from adjacent physical positions (M1: median gap along the normal). Reject or explicitly flag large irregular gaps in V1 (irregular-gap rejection is implemented with volume assembly in M2).
+6. Estimate inter-slice spacing from adjacent physical positions (M1: median gap along the normal). Volume assembly (M2) rejects irregular gaps (beyond max(0.001 mm, 1 % of the median)), duplicate positions and sheared/tilted stacks (slice origins more than 0.01 mm off the normal line); see schema.md §5.
 7. Require at least 2 slices per series and reject series above the voxel cap at this stage, before any volume allocation.
 
 ### Stage C — Pixel decode and volume assembly
@@ -312,7 +312,7 @@ Supporting development packages added in M0 (development-only; none ship in the 
 
 Known audit note (M0): `npm audit` reports 3 moderate advisories in `glob` reached through `shelljs`, a Node-side build-tool dependency of `@kitware/vtk.js`. It is not executed in the browser bundle and has no upstream fix at the time of writing. Re-check when upgrading vtk.js.
 
-Web Workers are module workers created with `new Worker(new URL('./name.worker.ts', import.meta.url), { type: 'module' })`. Worker entry files (`src/**/*.worker.ts`) are type-checked with the WebWorker lib via `tsconfig.worker.json` and must stay thin shells over pure, unit-tested functions.
+Web Workers are module workers created with `new Worker(new URL('./name.worker.ts', import.meta.url), { type: 'module' })`. Worker entry files (`src/**/*.worker.ts`) are type-checked with the WebWorker lib via `tsconfig.worker.json` and must stay thin shells over pure, unit-tested functions. The import worker keeps one session (`createImportSession`): `inspect-zip` retains the eligible series' instances so the user can pick a series without re-reading the ZIP, and `build-volume` assembles the chosen series, transfers the HU buffer and releases the retained bytes. The main thread talks to it only through `ImportWorkerClient` (one job ID per request; a new request or Clear Case supersedes the pending one). Protocol table: schema.md §6.
 
 Do not add UI component libraries, router packages, state libraries, chart packages, backend SDKs, or authentication packages unless a documented requirement appears. Prefer browser-native APIs and small local components.
 

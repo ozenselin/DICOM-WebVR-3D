@@ -1,45 +1,51 @@
-import { useEffect, useState } from 'react';
-import { checkWorkerSupport, type WorkerSupportStatus } from '../workers/workerSupport';
+import { Button } from '../components/Button';
+import { WelcomeScreen } from '../features/dicom-import/WelcomeScreen';
+import { SeriesSelectionScreen } from '../features/series-selection/SeriesSelectionScreen';
+import { AppStateProvider, useAppState } from './AppStateProvider';
+import { Workbench } from './Workbench';
 import styles from './App.module.css';
 
-const WORKER_STATUS_LABEL: Record<WorkerSupportStatus, string> = {
-  checking: 'Checking…',
-  available: 'Available',
-  unavailable: 'Unavailable',
-};
-
-/**
- * M0 application shell. Feature views (Welcome/Import, Series selection,
- * Imaging workbench) are added in later milestones.
- */
 export function App() {
-  const [workerStatus, setWorkerStatus] = useState<WorkerSupportStatus>('checking');
+  return (
+    <AppStateProvider>
+      <AppShell />
+    </AppStateProvider>
+  );
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    void checkWorkerSupport().then((status) => {
-      if (!cancelled) setWorkerStatus(status);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+function AppShell() {
+  const { state, importer } = useAppState();
+  const volume = state.activeVolume;
+  const hasCase = volume !== null || state.seriesOptions.length > 0;
 
   return (
     <div className={styles.shell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>DICOM-WebVR/3D</h1>
-        <span className={styles.subtitle}>Local CT-to-3D teaching workbench</span>
+        {volume ? (
+          <span className={styles.scanSummary} data-testid="scan-summary">
+            CT · {volume.sourceInstanceCount} slices · {volume.geometry.dimensions[0]} ×{' '}
+            {volume.geometry.dimensions[1]} px
+          </span>
+        ) : (
+          <span className={styles.subtitle}>Local CT-to-3D teaching workbench</span>
+        )}
+        <span className={styles.spacer} />
+        {hasCase && (
+          <Button variant="destructive" onClick={importer.clearCase}>
+            Clear case
+          </Button>
+        )}
       </header>
 
+      <p className={styles.desktopOnly} role="note">
+        This workbench needs a desktop window at least 1280 px wide.
+      </p>
+
       <main className={styles.main}>
-        <p className={styles.notice}>
-          Academic demonstration only. Synthetic data. Not for diagnosis or clinical decisions.
-        </p>
-        <dl className={styles.statusRow}>
-          <dt>Web Workers</dt>
-          <dd data-testid="worker-status">{WORKER_STATUS_LABEL[workerStatus]}</dd>
-        </dl>
+        {state.view === 'welcome' && <WelcomeScreen />}
+        {state.view === 'series-selection' && <SeriesSelectionScreen />}
+        {state.view === 'workbench' && volume && <Workbench volume={volume} />}
       </main>
 
       <footer className={styles.footer}>

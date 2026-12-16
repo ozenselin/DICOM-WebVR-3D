@@ -1,7 +1,8 @@
 import type { SeriesSummary } from './dicom';
+import type { CtVolume } from './volume';
 
 /** Import stages reported to the UI; names match AppState.importStatus (schema.md §6). */
-export type ImportStage = 'extracting' | 'parsing' | 'validating';
+export type ImportStage = 'extracting' | 'parsing' | 'validating' | 'building-volume';
 
 export type ImportErrorCode =
   | 'not-a-zip'
@@ -10,7 +11,8 @@ export type ImportErrorCode =
   | 'zip-corrupt'
   | 'no-dicom-files'
   | 'dicom-unreadable'
-  | 'no-eligible-series';
+  | 'no-eligible-series'
+  | 'volume-assembly-failed';
 
 export interface ImportError {
   code: ImportErrorCode;
@@ -37,3 +39,5 @@ export interface ZipInspection {
 }
 
 export type ImportResult = { ok: true; value: ZipInspection } | { ok: false; error: ImportError };
+
+export type VolumeBuildResult = { ok: true; volume: CtVolume } | { ok: false; error: ImportError };

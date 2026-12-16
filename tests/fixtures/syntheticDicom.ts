@@ -36,6 +36,13 @@ export interface SyntheticDicomOptions {
   /** Synthetic patient name, used to verify identifying tags are never propagated. */
   patientName?: string | null;
   pixelData?: 'native' | 'encapsulated' | 'none';
+  /**
+   * Raw 16-bit words for native Pixel Data, row-major (written as `value & 0xffff`,
+   * so negative numbers become two's complement). Defaults to zeros.
+   */
+  pixelValues?: ArrayLike<number>;
+  /** Overrides the native Pixel Data byte length (to simulate truncated data). */
+  pixelDataByteLength?: number;
 }
 
 interface Element {
@@ -115,7 +122,11 @@ export function buildSyntheticDicom(options: SyntheticDicomOptions = {}): Uint8A
     o.rescaleIntercept === null ? null : el(0x0028, 0x1052, 'DS', str(o.rescaleIntercept)),
     o.rescaleSlope === null ? null : el(0x0028, 0x1053, 'DS', str(o.rescaleSlope)),
     o.rescaleType === null ? null : el(0x0028, 0x1054, 'LO', str(o.rescaleType)),
-    pixelDataElement(o.pixelData, o.rows * o.columns * Math.ceil(o.bitsAllocated / 8)),
+    pixelDataElement(
+      o.pixelData,
+      o.pixelDataByteLength ?? o.rows * o.columns * Math.ceil(o.bitsAllocated / 8),
+      o.pixelValues,
+    ),
   ];
 
   const elements = [...meta, ...body.filter((e): e is Element => e !== null)];
@@ -124,9 +135,21 @@ export function buildSyntheticDicom(options: SyntheticDicomOptions = {}): Uint8A
   return concat(chunks);
 }
 
-function pixelDataElement(kind: SyntheticDicomOptions['pixelData'], byteLength: number) {
+function pixelDataElement(
+  kind: SyntheticDicomOptions['pixelData'],
+  byteLength: number,
+  values: ArrayLike<number> | undefined,
+) {
   if (kind === 'none') return null;
-  if (kind === 'native') return el(0x7fe0, 0x0010, 'OW', new Uint8Array(byteLength));
+  if (kind === 'native') {
+    const bytes = new Uint8Array(byteLength + (byteLength % 2));
+    const view = new DataView(bytes.buffer);
+    if (values) {
+      const count = Math.min(values.length, Math.floor(byteLength / 2));
+      for (let i = 0; i < count; i += 1) view.setUint16(i * 2, values[i] & 0xffff, true);
+    }
+    return el(0x7fe0, 0x0010, 'OW', bytes);
+  }
   // Encapsulated: empty basic offset table item, one fragment, sequence delimiter.
   const fragment = new Uint8Array(8);
   const value = concat([
@@ -208,11 +231,15 @@ function concat(chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
-/** A series of axial slices 1 mm apart, with file names in reverse spatial order. */
+/**
+ * A series of axial slices `spacingMm` apart, with file names in reverse
+ * spatial order. `perSlice(i)` overrides options for spatial slice i.
+ */
 export function buildSyntheticSeries(
   count: number,
   options: SyntheticDicomOptions = {},
   spacingMm = 1,
+  perSlice?: (index: number) => SyntheticDicomOptions,
 ): Record<string, Uint8Array> {
   const seriesUid = options.seriesInstanceUid ?? '2.25.1001';
   const files: Record<string, Uint8Array> = {};
@@ -224,6 +251,7 @@ export function buildSyntheticSeries(
       sopInstanceUid: `${seriesUid}.${i + 1}`,
       instanceNumber: count - i,
       imagePositionPatient: [0, 0, i * spacingMm],
+      ...perSlice?.(i),
     });
   }
   return files;

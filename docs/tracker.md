@@ -17,7 +17,7 @@
 |---|---|---|
 | M0 — Repository and environment | Done | Scaffold, scripts, typecheck/lint/test/build/e2e pass locally (2026-12-16). Initial commit `3c22a59`. |
 | M1 — Dataset validation and DICOM parser | Done | Both fixtures validated independently (pydicom). Integration test: primary ZIP → 200 instances, 1 eligible CT series; secondary → 132, 1 eligible. Same result from the real worker in Chrome (e2e). Unsupported inputs fail with explicit messages (unit tests). |
-| M2 — Volume reconstruction and 2D viewer | Not started | Correct slice order, geometry, HU conversion, axial view. |
+| M2 — Volume reconstruction and 2D viewer | Done | Integration test: primary ZIP → `CtVolume` 192×232×200, spacing 0.9/0.9/1.0 mm, origin (−85.95, −97.95, −89.5), HU min/max, 6 voxel probes, sum and mean all equal the independent pydicom reference. e2e: real file input → workbench, wheel/slider/preset change the rendered slice, no external requests. |
 | M3 — Threshold masks and Marching Cubes | Not started | Distinct non-empty arterial/bone surfaces. |
 | M4 — Three.js workbench | Not started | Camera controls, model visibility and cleanup. |
 | M5 — Clipping and measurements | Not started | Clipping and physical landmark distance verified. |
@@ -39,13 +39,13 @@
 | T-008 | Implement ZIP extraction worker | Done | `zipExtraction.ts` + `import.worker.ts`: size cap, ZIP signature, corrupt archive, 1 GB uncompressed guard. Verified in Chrome by e2e; production worker bundle builds. |
 | T-009 | Detect DICOM Part 10 files | Done | `part10.ts`: preamble + `DICM` by content; README and `__MACOSX` entries ignored. |
 | T-010 | Parse required DICOM metadata | Done | `dicomHeader.ts` via `dicomParserAdapter.ts`. Patient tags are never read; tests assert a synthetic patient name never reaches results. |
-| T-011 | Group series and selection UI | In progress | Grouping + eligibility done (`seriesGrouping.ts`; never merges series). Selection UI pending (M2). |
+| T-011 | Group series and selection UI | Done | `seriesGrouping.ts` (never merges series) + `SeriesSelectionScreen` (shown only when > 1 series is eligible; one radio choice; warning against combining phases). Routing covered by reducer tests; no multi-series fixture exists, so the screen itself has no rendered/e2e test yet (M7). |
 | T-012 | Validate supported transfer syntax | Done | `instanceValidation.ts`: names the unsupported UID; encapsulated Pixel Data also rejected. |
-| T-013 | Decode native CT Pixel Data | Not started | Respect Bits Stored, signedness, endian. |
-| T-014 | Apply Rescale Slope/Intercept | Not started | Store HU separately from windowed display. |
-| T-015 | Sort slices using patient geometry | Not started | Image Position Patient projection on normal. |
-| T-016 | Assemble `CtVolume` and geometry | Not started | 15M voxel cap. |
-| T-017 | Build axial slice viewer | Not started | Slice scroll, slider, window/level. |
+| T-013 | Decode native CT Pixel Data | Done | `pixelDecode.ts`: explicit LE byte assembly, Bits Stored mask, two's-complement sign extension; truncated data rejected. |
+| T-014 | Apply Rescale Slope/Intercept | Done | Per slice; `huData` Float32 is never windowed (`windowLevel.ts` writes a separate RGBA buffer). |
+| T-015 | Sort slices using patient geometry | Done | `volumeGeometry.ts` `orderSlices`: IPP·n ascending; rejects duplicate, irregular and sheared stacks. Test fixtures use reversed file names. |
+| T-016 | Assemble `CtVolume` and geometry | Done | `assembleVolume.ts` in the import worker (`build-volume`), HU buffer transferred; 15M voxel cap checked before allocation. |
+| T-017 | Build axial slice viewer | Done | `AxialSliceViewer`: wheel (one slice per notch, reducer-relative), slider, slice position in mm, HU at cursor, 4 presets + numeric W/L, MONOCHROME1 inversion. 3D panel is an explicit placeholder until M4. |
 | T-018 | Implement HU threshold masks | Not started | Bone, Arteries, Custom band. |
 | T-019 | Integrate vtk.js ImageMarchingCubes | Not started | Run in worker. |
 | T-020 | Convert vtk PolyData to Three BufferGeometry | Not started | Validate indices, bounds, normals. |
@@ -59,7 +59,7 @@
 | T-028 | Add PNG export | Not started | Local user-initiated download. |
 | T-029 | Add STL export | Not started | Selected mesh only. |
 | T-030 | Implement Clear Case and cleanup | Not started | Workers, buffers, geometry, object URLs. |
-| T-031 | Add negative/error tests | In progress | Import-stage errors covered (non-ZIP, corrupt, size caps, no DICOM, unreadable, MR, compressed, multi-frame, missing rescale/geometry, mixed geometry, duplicates, voxel cap). Volume-stage errors pending (M2). |
+| T-031 | Add negative/error tests | In progress | Import-stage errors covered (non-ZIP, corrupt, size caps, no DICOM, unreadable, MR, compressed, multi-frame, missing rescale/geometry, mixed geometry, duplicates, voxel cap). Volume-stage errors covered (truncated Pixel Data, irregular gaps, duplicates, shear, degenerate orientation, unknown series); non-ZIP via real UI (e2e). |
 | T-032 | Add Playwright demo path | Not started | Local browser, primary fixture. |
 | T-033 | Record performance benchmark | Not started | Machine/browser/dataset/timings. |
 | T-034 | Rehearse and capture demo backup | Not started | Screenshots and slide outline. |
@@ -79,6 +79,7 @@
 | Import input | Resolved | ZIP-only (PRD FR-01). TRD trust-boundary wording corrected. Fixtures are the user-provided Finder ZIPs in `sample-data/`. |
 | Landmark UI placement | Resolved | Follow `design.md`: landmark list in left panel, distance readout in right panel. `user-journey.md` aligned. |
 | `SeriesSummary` widened (M1) | Resolved | `modality`/`transferSyntaxUid` → string, `estimatedSliceSpacingMm` → `number \| null` so ineligible series can be explained; schema.md updated. |
+| `CtVolume.photometricInterpretation` (M2) | Resolved | Added so MONOCHROME1 can be displayed inverted without touching HU; schema.md updated with the import worker protocol. |
 | npm audit (3 moderate) | Accepted | `glob` via `shelljs` (vtk.js build-tool dependency); not in browser bundle; no upstream fix. Recorded in TRD §12. |
 
 ## 5. Session log
@@ -88,6 +89,7 @@
 | 2026-12-16 | Project scope, architecture, synthetic datasets, and eight-document baseline defined. | Documentation research only; application not yet implemented. | M0 repository scaffold, then M1 parser spike. |
 | 2026-12-16 | M0: Vite/React/TS strict scaffold, ESLint/Prettier, Vitest/RTL, Playwright, module-worker support, modular folder structure, `.gitignore` excluding sample DICOM. TRD §12 dev-deps recorded; ZIP-only and landmark-layout decisions applied. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run format:check` ✓, `npm run test` ✓ (3/3), `npm run build` ✓, `npm run test:e2e` ✓ (1/1). Not run: fresh-clone install (no commit yet). | M1 parser spike. |
 | 2026-12-16 | M1: datasets validated with pydicom; `sample-data/README.md`; ZIP extraction, Part 10 detection, dicom-parser header reading, V1 instance validation, series grouping/eligibility, typed import worker; synthetic in-memory DICOM builder for tests. schema.md (`SeriesSummary`) and TRD (rescale/ZIP-bomb/min-slice rules, dicom-parser notes) updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (59/59 incl. 2 local-fixture integration tests that ran, not skipped), `npm run build` ✓, `npm run test:e2e` ✓ (2/2). Worker production bundle probe ✓. | M2: pixel decoding, per-slice HU, geometry sort, `CtVolume`, axial viewer; series selection UI. |
+| 2026-12-16 | M2: native pixel decoding and per-slice HU, geometry-based slice ordering with regularity/shear checks, `CtVolume` assembly in the worker (`build-volume`, transferred buffer), worker client with job IDs, reducer/provider/controller, Welcome/Import, Series selection and Workbench screens, axial viewer with W/L. schema.md (`CtVolume`, AppState, worker protocol, assembly rules) and TRD updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (115/115 incl. 3 local-fixture integration tests that ran, not skipped), `npm run build` ✓, `npm run test:e2e` ✓ (4/4). | M3: HU threshold masks and vtk.js Marching Cubes in a worker. |
 
 ## 6. Update rules
 
