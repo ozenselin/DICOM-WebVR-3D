@@ -290,6 +290,8 @@ E2e layout (M7). `playwright.config.ts` runs every spec on the dev server, inclu
 
 `npm run dev` should bind to localhost for local development. Do not expose the dev server to the public network for the course demo. `npm run preview` is for checking the static production build locally, not for deploying it.
 
+Static hosting (GitHub Pages). `.github/workflows/deploy-pages.yml` runs typecheck, lint and unit tests on every push to `main`, builds with `BASE_PATH=/<repo>/` (Vite `base`; default `/` for dev, preview and tests) and publishes `dist/` to GitHub Pages. The hosted copy is the same static bundle: no backend, upload, telemetry or third-party request; DICOM ZIPs are opened from the visitor's own disk and processed in their browser. No sample data is in the repository or the bundle, so visitors bring their own synthetic ZIP.
+
 ## 11. Suggested repository structure
 
 ```text

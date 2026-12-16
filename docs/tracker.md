@@ -69,7 +69,7 @@
 | Item | Status | Resolution |
 |---|---|---|
 | Product purpose | Resolved | Academic demonstration only. |
-| Runtime/deployment | Resolved | Local browser only; no hosted backend. |
+| Runtime/deployment | Resolved | Local browser only; no hosted backend. Static copy on GitHub Pages (Actions workflow, `BASE_PATH`); processing still in the visitor's browser, no sample data published (TRD §10). |
 | Modality | Resolved | CT-only V1; MRI deferred. |
 | Main demo data | Resolved | Synthetic 7 mm head CTA aneurysm phantom, CC0. |
 | Second dataset | Resolved | Synthetic chest/abdomen CTA phantom, CC0. |

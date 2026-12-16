@@ -2,7 +2,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Static hosting under a sub-path (GitHub Pages project site: `/<repo>/`) sets
+// BASE_PATH at build time. Local dev, preview and tests use the default `/`.
+const base = process.env.BASE_PATH ?? '/';
+
 export default defineConfig({
+  base,
   plugins: [react()],
   server: {
     // Local development only: never expose the dev server to the network (TRD §10).
