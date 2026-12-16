@@ -30,9 +30,12 @@ export default defineConfig({
     ],
   },
   build: {
-    // The Three.js viewer is a lazily loaded chunk (~575 kB) served from the
-    // local machine; the initial bundle stays ~250 kB.
+    // The Three.js viewer is a lazily loaded chunk (~580 kB) served from the
+    // local machine; the initial bundle stays ~270 kB.
     chunkSizeWarningLimit: 700,
+    // Chrome/Edge support <link rel="modulepreload"> natively; without the polyfill
+    // the bundle contains no fetch() at all (checked by tests/integration/noNetwork).
+    modulePreload: { polyfill: false },
   },
   worker: {
     // Module workers, created with `new Worker(new URL('./x.worker.ts', import.meta.url), { type: 'module' })`.

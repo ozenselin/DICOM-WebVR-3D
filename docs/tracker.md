@@ -22,7 +22,7 @@
 | M4 — Three.js workbench | Done | e2e (Chrome): Arteries and Bone render (pixel coverage increases); orbit, zoom and pan change the image; Reset view and double-click restore it exactly; hiding Bone gives exactly the Arteries-only image; two regenerations leave `renderer.info.memory` unchanged; Clear Case removes the canvas and hook, and a second import renders identically; no console errors or external requests. Unit: LPS → scene rotation and inverse, mesh placement, disposal of every resource. |
 | M5 — Clipping and measurements | Done | Clipping and physical landmark distance verified (unit, e2e). |
 | M6 — Context and exports | Done | Synthetic case panel, PNG and STL export; no DICOM identity in UI or exports (e2e, also on the production build). |
-| M7 — Robustness and local QA | Not started | Error suite, e2e, performance and cleanup checks. |
+| M7 — Robustness and local QA | Done | Error suite through the UI, demo path, cleanup cycles, network guard and benchmark on the reference machine (dev and production builds). |
 | M8 — Demo and presentation | Not started | Rehearsed demo and slides. |
 
 ## 3. Feature tracker
@@ -39,7 +39,7 @@
 | T-008 | Implement ZIP extraction worker | Done | `zipExtraction.ts` + `import.worker.ts`: size cap, ZIP signature, corrupt archive, 1 GB uncompressed guard. Verified in Chrome by e2e; production worker bundle builds. |
 | T-009 | Detect DICOM Part 10 files | Done | `part10.ts`: preamble + `DICM` by content; README and `__MACOSX` entries ignored. |
 | T-010 | Parse required DICOM metadata | Done | `dicomHeader.ts` via `dicomParserAdapter.ts`. Patient tags are never read; tests assert a synthetic patient name never reaches results. |
-| T-011 | Group series and selection UI | Done | `seriesGrouping.ts` (never merges series) + `SeriesSelectionScreen` (shown only when > 1 series is eligible; one radio choice; warning against combining phases). Routing covered by reducer tests; no multi-series fixture exists, so the screen itself has no rendered/e2e test yet (M7). |
+| T-011 | Group series and selection UI | Done | `seriesGrouping.ts` (never merges series) + `SeriesSelectionScreen` (shown only when > 1 series is eligible; one radio choice; warning against combining phases). Routing covered by reducer tests; rendered e2e (M7): two synthetic eligible series require an explicit choice and open only the chosen one; an ineligible MR series next to a CT series is skipped without the selection step. |
 | T-012 | Validate supported transfer syntax | Done | `instanceValidation.ts`: names the unsupported UID; encapsulated Pixel Data also rejected. |
 | T-013 | Decode native CT Pixel Data | Done | `pixelDecode.ts`: explicit LE byte assembly, Bits Stored mask, two's-complement sign extension; truncated data rejected. |
 | T-014 | Apply Rescale Slope/Intercept | Done | Per slice; `huData` Float32 is never windowed (`windowLevel.ts` writes a separate RGBA buffer). |
@@ -58,10 +58,10 @@
 | T-027 | Add mock medication JSON/context panel | Done | `demo-medications.json`; read-only table under `Synthetic data — demonstration only`; prescribing/identity keys rejected by the loader. |
 | T-028 | Add PNG export | Done | `Export PNG` in the 3D toolbar; view plus academic notice band; no text/EXIF chunks (e2e). |
 | T-029 | Add STL export | Done | `Export STL` per surface; binary, LPS mm, fixed academic header, outward facets; size/count/bounds checked (e2e). |
-| T-030 | Implement Clear Case and cleanup | In progress | Done: import and surface workers terminated; reducer reset; Three.js scene, renderer and context disposed (unit + e2e). Export object URLs revoked after 10 s and on Clear Case/new import (M6, unit). Remaining: final M7 memory check. |
-| T-031 | Add negative/error tests | In progress | Import-stage errors covered (non-ZIP, corrupt, size caps, no DICOM, unreadable, MR, compressed, multi-frame, missing rescale/geometry, mixed geometry, duplicates, voxel cap). Volume-stage errors covered (truncated Pixel Data, irregular gaps, duplicates, shear, degenerate orientation, unknown series); non-ZIP via real UI (e2e). |
-| T-032 | Add Playwright demo path | Not started | Local browser, primary fixture. |
-| T-033 | Record performance benchmark | Not started | Machine/browser/dataset/timings. |
+| T-030 | Implement Clear Case and cleanup | Done | Done: import and surface workers terminated; reducer reset; Three.js scene, renderer and context disposed (unit + e2e). Export object URLs revoked after 10 s and on Clear Case/new import (M6, unit). M7: 5 import/generate/clear cycles; heap+ArrayBuffer returns to a fixed level (≈ 17 MB vs ≈ 71 MB loaded), < 1 MB growth over cycles; 0 workers and 0 canvases after each clear (e2e, dev and production). |
+| T-031 | Add negative/error tests | Done | Import-stage errors covered (non-ZIP, corrupt, size caps, no DICOM, unreadable, MR, compressed, multi-frame, missing rescale/geometry, mixed geometry, duplicates, voxel cap). Volume-stage errors covered (truncated Pixel Data, irregular gaps, duplicates, shear, degenerate orientation, unknown series); M7 through the real UI (e2e, dev and production): malformed ZIP, no DICOM, MR, compressed syntax, missing rescale, inconsistent size, irregular spacing, voxel cap, recovery after an error. |
+| T-032 | Add Playwright demo path | Done | `demoPath.spec.ts`: demo script steps 1–10 with visible UI only; non-local requests aborted and fail the test; first surface < 12 s asserted (dev and production). |
+| T-033 | Record performance benchmark | Done | `npm run benchmark`; results in the benchmark log below. |
 | T-034 | Rehearse and capture demo backup | Not started | Screenshots and slide outline. |
 
 ## 4. Current blockers and decisions
@@ -75,7 +75,7 @@
 | Second dataset | Resolved | Synthetic chest/abdomen CTA phantom, CC0. |
 | Three.js requirement | Resolved | Three.js scene; vtk.js surface extraction. |
 | DICOM syntax scope | Resolved | Header of `sample-data/IM0001.dcm` shows `DICM`, CT Image Storage, transfer syntax `1.2.840.10008.1.2.1`, MONOCHROME2, 0.9\\0.9 mm, intercept -1024. All 200 + 132 instances confirmed in T-007 (M1). |
-| Browser performance | Pending measurement | Benchmark on the actual reference laptop/browser. |
+| Browser performance | Resolved | Measured on the reference machine (benchmark log): first usable surface 0.86 s (target 12 s); longest main-thread task 76 ms. |
 | Import input | Resolved | ZIP-only (PRD FR-01). TRD trust-boundary wording corrected. Fixtures are the user-provided Finder ZIPs in `sample-data/`. |
 | Landmark UI placement | Resolved | Follow `design.md`: landmark list in left panel, distance readout in right panel. `user-journey.md` aligned. |
 | `SeriesSummary` widened (M1) | Resolved | `modality`/`transferSyntaxUid` → string, `estimatedSliceSpacingMm` → `number \| null` so ineligible series can be explained; schema.md updated. |
@@ -96,8 +96,24 @@
 | 2026-12-16 | M4: LPS → scene utility; `SceneController` (camera, lights, OrbitControls, grid, orientation inset, one mesh per surface, render on demand, full disposal); lazy `Viewport3D` with Reset view, interaction hint, generating/empty/hidden/WebGL-unavailable states, dev-only e2e hook; visibility toggles; shell layout fix; inline favicon (removes a 404). schema.md (scene convention, `hiddenPresetIds`) and TRD Stage E notes updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (166/166, incl. 4 local-fixture integration tests), `npm run build` ✓, `npm run test:e2e` ✓ (6/6), workbench and surfaces e2e against the production build ✓ (3/3). Not verified in production: pixel output (the hook is dev-only). | M5: clipping plane, landmarks on the axial slice, landmark distance. |
 | 2026-12-16 | M5: visual clipping plane (anatomical axis, side, offset; surfaces only, with plane cue); landmark mode on the axial slice with SVG markers and a physical-aspect stage (fixes letterbox offset in pixel mapping); landmark list (select/rename/delete/jump); derived LPS distance with 3D dashed line and labels; `sceneMatrix.ts` split keeps three out of the main bundle. schema.md (`Landmark` mapping, derived `DistanceMeasurement`, `ClippingSettings`, `landmarkMode`) and TRD Stage E notes updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (191/191), `npm run build` ✓ (main 261 kB, Viewport3D 581 kB), `npm run test:e2e` ✓ (7/7, incl. new measurements spec), workbench and surfaces e2e against the production build ✓ (3/3). Not verified in production: clipping/landmark pixels (the hook is dev-only). | M6: synthetic case context and exports (PNG/STL). |
 | 2026-12-16 | M6: synthetic case and mock medication JSON with a validating loader; synthetic alias in the top bar; read-only Case context panel; `Export PNG` (view + academic notice band, no metadata chunks); per-surface binary `Export STL` (LPS mm, fixed header, outward facets); export object URLs revoked on timer and on Clear Case. schema.md (fixture validation, export formats, cleanup) and TRD Stage E notes updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (209/209), `npm run build` ✓ (main 267 kB, Viewport3D 582 kB), `npm run test:e2e` ✓ (8/8, incl. new exports spec: 5 fixture identity values checked, none in UI/PNG/STL), workbench, surfaces and exports e2e against the production build ✓ (4/4). | M7: robustness, performance and local QA. |
+| 2026-12-16 | M7: import-error e2e for every validation class with in-memory synthetic ZIPs, plus recovery and multi-series selection; full demo-path e2e with non-local requests blocked; 5-cycle cleanup check (CDP heap + ArrayBuffer storage, workers, canvases); static network guard over `src/` and `dist/`, with the modulepreload polyfill disabled (removes the bundle's only `fetch`); `playwright.preview.config.ts` with `test:e2e:prod` and opt-in `benchmark` scripts; benchmark recorded. TRD §7 and §10 updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (211/211), `npm run build` ✓, `npm run test:e2e` ✓ (21 passed, benchmark skipped), `npm run test:e2e:prod` ✓ (17 passed, benchmark skipped), `npm run benchmark` ✓ (3 runs × 2 datasets). | M8: demo rehearsal and presentation package. |
 
-## 6. Update rules
+## 6. Benchmark log
+
+Method: `npm run benchmark` (production build served by `vite preview`, Chrome via Playwright, 1440 × 900 viewport, 3 fresh page loads per dataset, median shown, max in brackets). Times are wall-clock times from the test process: file chosen → workbench shown, Generate clicked → surface listed (worker: mask, Marching Cubes, mesh transfer, first render), Export STL clicked → download started. "Longest task" is the longest main-thread task seen by the Long Tasks API over the whole run. "Storage" is JS heap plus ArrayBuffer backing stores after GC, with both surfaces loaded.
+
+**2026-12-16** — MacBook Air (M1, 2020, `MacBookAir10,1`), 8 GB, macOS 15.8.2 (24H232), Google Chrome 159.0.8154.107, Node 22.14.0.
+
+| Dataset | ZIP | Volume | Import | Arteries | Bone | STL (Bone) | Longest task | Storage |
+|---|---|---|---|---|---|---|---|---|
+| Primary head CTA | 7.9 MB | 192 × 232 × 200 (8.9 M voxels) | 309 ms [349] | 859 ms [916]; 47,648 tri / 23,930 vert | 1,357 ms [1,367]; 803,624 tri / 400,596 vert | 111 ms (40 MB) | 74 ms [76] | 59.9 MB |
+| Secondary chest/abdomen CTA | 8.5 MB | 256 × 256 × 132 (8.7 M voxels) | 308 ms [312] | 868 ms [893]; 109,820 tri / 55,378 vert | 848 ms [849]; 266,892 tri / 140,114 vert | 58 ms | 53 ms [54] | 47.9 MB |
+
+- Target (implementation-plan §6: first usable surface within 12 s) is met with a wide margin. No downsampling or preview pass is needed.
+- The UI stayed responsive: surface extraction runs in the worker, and no main-thread task exceeded 76 ms. The tasks were not attributed further. The M3 surfaces spec separately asserts that no main-thread task of 200 ms or more occurs during generation.
+- The import time includes Playwright handing the file to the page (the timer starts before `setInputFiles`). It is an upper bound for the in-app import, not a pure worker timing.
+
+## 7. Update rules
 
 At the end of every coding session:
 

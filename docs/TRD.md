@@ -220,6 +220,11 @@ Implementation notes (M6, `src/features/case-context/`, `src/features/export/`):
 - Do not recompute a mesh on every slider pixel. Debounce slider updates and provide an explicit `Apply` action or a short debounce (e.g. 250–400 ms).
 - Optional V1 optimisation: downsample by factor 2 for a fast preview, then generate the final mesh at full resolution. Do this only after a correct full-resolution pipeline exists.
 
+Measured controls (M7, reference machine; see the tracker's benchmark log):
+
+- Repeated import → generate both surfaces → Clear Case cycles (e2e `cleanup.spec.ts`, 5 cycles) are measured as JS heap plus ArrayBuffer backing stores after a forced GC (CDP `Runtime.getHeapUsage`). On the dev server the figures are about 7 MB at the welcome screen, about 71 MB loaded and about 17 MB after each clear. The difference to the baseline is a fixed, one-time amount (the same byte count after the first and second clear: the lazily loaded viewer and browser-side caches), not case data. Growth across cycles stays under 1 MB. All workers are terminated and no canvas remains after each clear.
+- Static network guard (`tests/integration/noNetwork.test.ts`): no network API or remote URL in `src/`, and none in `dist/` after a build. Only inert XML-namespace, React error-doc and licence-credit strings are allowed. The Vite modulepreload polyfill (the bundle's only `fetch`, for same-origin chunks) is disabled because Chrome/Edge support modulepreload natively. At runtime, the demo-path spec aborts and fails on any request to a non-local origin, and every other e2e spec records such requests.
+
 ## 8. Application state and persistence
 
 There is no backend and no database in V1. The app uses in-memory React state plus local JSON fixtures for fictional patient and mock medication context. Do not use `localStorage` for DICOM bytes. A reload clears the case. PNG/STL exports are initiated by the user and downloaded locally.
@@ -277,7 +282,11 @@ npm run test
 npm run test:e2e
 npm run build
 npm run preview
+npm run test:e2e:prod   # build, then the hook-free e2e specs against `vite preview` (port 4173)
+npm run benchmark       # build, then the opt-in benchmark (T-033); BENCHMARK_OUT=<file> saves JSON
 ```
+
+E2e layout (M7). `playwright.config.ts` runs every spec on the dev server, including the pixel/scene checks that use the development-only `window.__dicomWebvrScene` hook. `playwright.preview.config.ts` runs the specs that need no hook against the production build, serially: workbench, surfaces, exports, import errors, cleanup, demo path and benchmark. The local fixtures come from `DICOM_PRIMARY_ZIP` / `DICOM_SECONDARY_ZIP` (default `sample-data/`). Specs that need a missing fixture are skipped. The import-error specs build their synthetic ZIPs in memory and always run.
 
 `npm run dev` should bind to localhost for local development. Do not expose the dev server to the public network for the course demo. `npm run preview` is for checking the static production build locally, not for deploying it.
 

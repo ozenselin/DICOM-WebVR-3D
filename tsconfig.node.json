@@ -24,6 +24,7 @@
   "include": [
     "vite.config.ts",
     "playwright.config.ts",
+    "playwright.preview.config.ts",
     "eslint.config.js",
     "tests/e2e",
     "tests/integration"
