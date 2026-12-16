@@ -102,7 +102,7 @@ V1 deliberately supports a narrow, testable subset:
 - Uncompressed Explicit VR Little Endian transfer syntax (`1.2.840.10008.1.2.1`).
 - Monochrome pixel data (`MONOCHROME1` or `MONOCHROME2`); implement inversion for `MONOCHROME1` in the 2D display pipeline.
 - Integer pixel data with supported `BitsAllocated`/`BitsStored` combinations used by the approved fixtures (initial fixture target: 16 allocated, 12 stored).
-- Per-instance Rescale Slope and Rescale Intercept. If absent or invalid, do not label the values HU; reject the study or mark HU thresholding unavailable.
+- Per-instance Rescale Slope and Rescale Intercept. If absent or invalid, do not label the values HU; reject the study or mark HU thresholding unavailable. **V1 implementation (M1): reject the series.** A zero slope is invalid. A Rescale Type that is present and not `HU` is also rejected.
 - One selected series at a time. If a ZIP contains several series, group by Series Instance UID and show a selection step. Do not combine series or contrast phases into a single volume.
 - Each instance must have compatible dimensions and orientation. Use Image Position Patient and Image Orientation Patient to order the volume.
 
@@ -134,7 +134,7 @@ The exact DICOM CT transformation is `output = stored value × Rescale Slope + R
 1. Accept `.zip` from file picker/drop zone.
 2. Check compressed size against the V1 cap.
 3. Extract entries in a worker using `fflate`.
-4. Inspect candidate file contents, not only extensions. Ignore folders, README/LICENSE text, and non-DICOM entries.
+4. Inspect candidate file contents, not only extensions. Ignore folders, README/LICENSE text, and non-DICOM entries (including macOS `__MACOSX/._*` AppleDouble entries, which have no `DICM` marker). Reject archives whose entries declare more than 1 GB uncompressed in total (ZIP-bomb guard).
 5. Check DICOM Part 10 marker and parse metadata with `dicom-parser`.
 6. Return structured parse errors by file index; do not dump patient tags into logs.
 
@@ -145,7 +145,8 @@ The exact DICOM CT transformation is `output = stored value × Rescale Slope + R
 3. Require compatible Rows, Columns, Pixel Spacing, orientation, bit layout, transfer syntax, and rescale semantics.
 4. Calculate the slice normal from the two direction-cosine vectors in Image Orientation Patient.
 5. Calculate each slice's position projected onto the normal; sort by that scalar, not filename or Instance Number.
-6. Estimate inter-slice spacing from adjacent physical positions. Reject or explicitly flag large irregular gaps in V1.
+6. Estimate inter-slice spacing from adjacent physical positions (M1: median gap along the normal). Reject or explicitly flag large irregular gaps in V1 (irregular-gap rejection is implemented with volume assembly in M2).
+7. Require at least 2 slices per series and reject series above the voxel cap at this stage, before any volume allocation.
 
 ### Stage C — Pixel decode and volume assembly
 
@@ -306,6 +307,8 @@ Supporting development packages added in M0 (development-only; none ship in the 
 | `@eslint/js`, `typescript-eslint`, `globals` | ESLint flat config with type-aware TypeScript rules. |
 | `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` | React hook-rule and Fast Refresh safety checks. |
 | `eslint-config-prettier` | Disables ESLint formatting rules that conflict with Prettier. |
+
+`dicom-parser`'s UMD bundle calls `require("zlib")` only to inflate the Deflated transfer syntax, which V1 rejects. Vite replaces `zlib` with its browser stub; the bundled import worker was verified to build (M1). The typings declare only named exports while Node ESM exposes the API as `default`, so all access goes through `src/features/dicom-import/dicomParserAdapter.ts`.
 
 Known audit note (M0): `npm audit` reports 3 moderate advisories in `glob` reached through `shelljs`, a Node-side build-tool dependency of `@kitware/vtk.js`. It is not executed in the browser bundle and has no upstream fix at the time of writing. Re-check when upgrading vtk.js.
 

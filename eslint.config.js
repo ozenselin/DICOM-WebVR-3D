@@ -15,6 +15,7 @@ export default tseslint.config(
       'sample-data',
       'docs',
       'node_modules',
+      '.venv-tools',
     ],
   },
   {
@@ -44,7 +45,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.worker },
   },
   {
-    files: ['*.config.{js,ts}', 'tests/e2e/**/*.ts'],
+    files: ['*.config.{js,ts}', 'tests/e2e/**/*.ts', 'tests/integration/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   {

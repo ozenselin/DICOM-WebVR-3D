@@ -1,9 +1,10 @@
 {
-  // Tooling config files and Playwright end-to-end tests (Node environment).
+  // Tooling config files, Playwright e2e tests and local-fixture integration tests
+  // (Node environment; DOM lib for code passed to page.evaluate in the browser).
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "types": ["node"],
@@ -20,5 +21,11 @@
     "erasableSyntaxOnly": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "eslint.config.js", "tests/e2e"]
+  "include": [
+    "vite.config.ts",
+    "playwright.config.ts",
+    "eslint.config.js",
+    "tests/e2e",
+    "tests/integration"
+  ]
 }

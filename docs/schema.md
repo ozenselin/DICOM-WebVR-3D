@@ -47,14 +47,14 @@ export interface DicomInstanceMetadata {
 
 export interface SeriesSummary {
   seriesInstanceUid: string;
-  seriesDescription: string;
-  modality: Modality;
+  seriesDescription: string;      // sanitized: control characters removed, max 64 chars
+  modality: string;               // raw value, so ineligible (e.g. MR) series can be explained
   instanceCount: number;
   rows: number;
   columns: number;
-  estimatedSliceSpacingMm: number;
+  estimatedSliceSpacingMm: number | null; // median gap along the slice normal; null if not establishable
   pixelSpacingMm: [number, number];
-  transferSyntaxUid: TransferSyntax;
+  transferSyntaxUid: string;      // raw value, so unsupported syntaxes can be named in errors
   eligible: boolean;
   rejectionReasons: string[];
 }
@@ -126,6 +126,8 @@ export interface DistanceMeasurement {
   createdAtIso: string;
 }
 ```
+
+`SeriesSummary` describes every series found in a ZIP, eligible or not, so the importer can explain rejections (for example `Modality MR is not supported; V1 supports CT only.`). This is why `modality`, `transferSyntaxUid` and `estimatedSliceSpacingMm` are wider than in `DicomInstanceMetadata`, which only ever holds validated instances. (Changed in M1.)
 
 If VTK.js produces triangle strips/polygons, convert and triangulate them before storing `indices` as the Three.js index buffer. Do not assume all PolyData cells are already a flat triangle list.
 
@@ -257,7 +259,8 @@ Worker messages should be discriminated unions with a job ID so stale work can b
 ## 7. Validation constraints
 
 - `rows`, `columns`, instance count, pixel spacing, orientation, and transfer syntax must be validated before allocating `huData`.
-- The product-level V1 cap is 15 million voxels and 200 MB compressed ZIP.
+- The product-level V1 cap is 15 million voxels and 200 MB compressed ZIP. ZIP entries may expand to at most 1 GB in total (ZIP-bomb guard).
+- A series needs at least 2 slices and a non-zero median slice spacing to be eligible.
 - `minimumHu` must be less than `maximumHu`.
 - Distances must be finite, non-negative, and calculated from world coordinates in mm.
 - A landmark must reference a valid `sliceIndex`, `pixelColumn`, and `pixelRow` within the volume.

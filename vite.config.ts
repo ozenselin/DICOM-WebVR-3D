@@ -15,13 +15,18 @@ export default defineConfig({
     port: 4173,
     strictPort: true,
   },
+  optimizeDeps: {
+    // Pre-bundle worker-only dependencies so the dev server does not re-optimise
+    // (and reload the page) the first time a worker imports them.
+    include: ['dicom-parser', 'fflate'],
+  },
   worker: {
     // Module workers, created with `new Worker(new URL('./x.worker.ts', import.meta.url), { type: 'module' })`.
     format: 'es',
   },
   test: {
     environment: 'jsdom',
-    include: ['tests/unit/**/*.test.{ts,tsx}'],
+    include: ['tests/unit/**/*.test.{ts,tsx}', 'tests/integration/**/*.test.ts'],
     setupFiles: ['./tests/setup.ts'],
     restoreMocks: true,
   },

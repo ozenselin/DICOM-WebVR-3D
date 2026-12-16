@@ -5,6 +5,7 @@
  * stale results after Clear Case or a superseding request (schema.md §6).
  * Messages are discriminated unions on `type`.
  */
+import type { ImportResult, ImportStage } from '../types/import';
 
 export interface PingRequest {
   type: 'ping';
@@ -15,3 +16,34 @@ export interface PingResponse {
   type: 'pong';
   jobId: string;
 }
+
+/** Main thread → import worker. `zipBuffer` should be transferred, not copied. */
+export interface InspectZipRequest {
+  type: 'inspect-zip';
+  jobId: string;
+  zipBuffer: ArrayBuffer;
+}
+
+export type ImportWorkerRequest = InspectZipRequest;
+
+export interface ImportProgressMessage {
+  type: 'import-progress';
+  jobId: string;
+  stage: ImportStage;
+}
+
+export interface InspectZipResultMessage {
+  type: 'inspect-zip-result';
+  jobId: string;
+  result: ImportResult;
+}
+
+/** An unexpected failure inside the worker (not a validation result). */
+export interface WorkerFailureMessage {
+  type: 'worker-failure';
+  jobId: string;
+  message: string;
+}
+
+export type ImportWorkerResponse =
+  ImportProgressMessage | InspectZipResultMessage | WorkerFailureMessage;

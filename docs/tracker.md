@@ -1,7 +1,7 @@
 # Project Tracker
 
 **Project:** DICOM-WebVR/3D  
-**Baseline:** V1 documentation approved; M0 scaffold complete  
+**Baseline:** V1 documentation approved; M0 and M1 complete  
 **Last updated:** 2026-12-16
 
 ## 1. Status legend
@@ -15,8 +15,8 @@
 
 | Milestone | Status | Exit evidence |
 |---|---|---|
-| M0 — Repository and environment | Done | Scaffold, scripts, typecheck/lint/test/build/e2e pass locally (2026-12-16). Initial git commit not yet made: awaiting user approval. |
-| M1 — Dataset validation and DICOM parser | Not started | Primary fixture validated; metadata tests pass. |
+| M0 — Repository and environment | Done | Scaffold, scripts, typecheck/lint/test/build/e2e pass locally (2026-12-16). Initial commit `3c22a59`. |
+| M1 — Dataset validation and DICOM parser | Done | Both fixtures validated independently (pydicom). Integration test: primary ZIP → 200 instances, 1 eligible CT series; secondary → 132, 1 eligible. Same result from the real worker in Chrome (e2e). Unsupported inputs fail with explicit messages (unit tests). |
 | M2 — Volume reconstruction and 2D viewer | Not started | Correct slice order, geometry, HU conversion, axial view. |
 | M3 — Threshold masks and Marching Cubes | Not started | Distinct non-empty arterial/bone surfaces. |
 | M4 — Three.js workbench | Not started | Camera controls, model visibility and cleanup. |
@@ -33,14 +33,14 @@
 | T-002 | Configure ESLint and Prettier | Done | ESLint 10 flat config, type-aware typescript-eslint, `no-explicit-any` and `no-console` (warn/error allowed). Probe file confirmed rules fire. `docs/` excluded from Prettier. `npm run lint` and `npm run format:check` pass. |
 | T-003 | Configure Vitest and Testing Library | Done | Vitest 5 + jsdom + RTL + jest-dom. `npm run test`: 2 files, 3 tests passed. |
 | T-004 | Configure Playwright | Done | `@playwright/test` against installed Chrome channel; dev server on 127.0.0.1:5173. `npm run test:e2e`: 1 passed (title, disclaimer, worker `Available`, zero external requests). |
-| T-005 | Download primary synthetic aneurysm phantom | Not started | Source URL in PRD/TRD; keep ZIP outside Git. |
-| T-006 | Download secondary chest/abdomen phantom | Not started | Optional for first vertical slice; required before final QA. |
-| T-007 | Validate sample transfer syntax and geometry independently | Not started | Use 3D Slicer and/or pydicom locally. |
-| T-008 | Implement ZIP extraction worker | Not started | `fflate`; handle corrupt archive. |
-| T-009 | Detect DICOM Part 10 files | Not started | Do not depend on extension. |
-| T-010 | Parse required DICOM metadata | Not started | `dicom-parser`; no patient tags in logs. |
-| T-011 | Group series and selection UI | Not started | Never merge multiple series. |
-| T-012 | Validate supported transfer syntax | Not started | V1: Explicit VR Little Endian. |
+| T-005 | Download primary synthetic aneurysm phantom | Done | `sample-data/CTA_HEAD_PHANTOM.zip` (git-ignored); source, licence, size, SHA-256 in `sample-data/README.md`. |
+| T-006 | Download secondary chest/abdomen phantom | Done | `sample-data/CT_CHEST_ABDOMEN_PHANTOM.zip` (git-ignored); recorded in `sample-data/README.md`. |
+| T-007 | Validate sample transfer syntax and geometry independently | Done | pydicom 3.0.2 (local `.venv-tools`): both series Explicit VR LE, CT Image Storage, 16/12/11 unsigned, MONO2, slope 1 / intercept −1024 / HU, uniform 1.0 mm and 2.5 mm gaps; `IM0001` is the highest slice. 3D Slicer not used. |
+| T-008 | Implement ZIP extraction worker | Done | `zipExtraction.ts` + `import.worker.ts`: size cap, ZIP signature, corrupt archive, 1 GB uncompressed guard. Verified in Chrome by e2e; production worker bundle builds. |
+| T-009 | Detect DICOM Part 10 files | Done | `part10.ts`: preamble + `DICM` by content; README and `__MACOSX` entries ignored. |
+| T-010 | Parse required DICOM metadata | Done | `dicomHeader.ts` via `dicomParserAdapter.ts`. Patient tags are never read; tests assert a synthetic patient name never reaches results. |
+| T-011 | Group series and selection UI | In progress | Grouping + eligibility done (`seriesGrouping.ts`; never merges series). Selection UI pending (M2). |
+| T-012 | Validate supported transfer syntax | Done | `instanceValidation.ts`: names the unsupported UID; encapsulated Pixel Data also rejected. |
 | T-013 | Decode native CT Pixel Data | Not started | Respect Bits Stored, signedness, endian. |
 | T-014 | Apply Rescale Slope/Intercept | Not started | Store HU separately from windowed display. |
 | T-015 | Sort slices using patient geometry | Not started | Image Position Patient projection on normal. |
@@ -59,7 +59,7 @@
 | T-028 | Add PNG export | Not started | Local user-initiated download. |
 | T-029 | Add STL export | Not started | Selected mesh only. |
 | T-030 | Implement Clear Case and cleanup | Not started | Workers, buffers, geometry, object URLs. |
-| T-031 | Add negative/error tests | Not started | Unsupported modality/syntax, malformed ZIP, geometry. |
+| T-031 | Add negative/error tests | In progress | Import-stage errors covered (non-ZIP, corrupt, size caps, no DICOM, unreadable, MR, compressed, multi-frame, missing rescale/geometry, mixed geometry, duplicates, voxel cap). Volume-stage errors pending (M2). |
 | T-032 | Add Playwright demo path | Not started | Local browser, primary fixture. |
 | T-033 | Record performance benchmark | Not started | Machine/browser/dataset/timings. |
 | T-034 | Rehearse and capture demo backup | Not started | Screenshots and slide outline. |
@@ -74,10 +74,11 @@
 | Main demo data | Resolved | Synthetic 7 mm head CTA aneurysm phantom, CC0. |
 | Second dataset | Resolved | Synthetic chest/abdomen CTA phantom, CC0. |
 | Three.js requirement | Resolved | Three.js scene; vtk.js surface extraction. |
-| DICOM syntax scope | Pending technical validation | Header of `sample-data/IM0001.dcm` shows `DICM`, CT Image Storage, transfer syntax `1.2.840.10008.1.2.1`, MONOCHROME2, 0.9\\0.9 mm, intercept -1024. Full series check is T-007 (M1). |
+| DICOM syntax scope | Resolved | Header of `sample-data/IM0001.dcm` shows `DICM`, CT Image Storage, transfer syntax `1.2.840.10008.1.2.1`, MONOCHROME2, 0.9\\0.9 mm, intercept -1024. All 200 + 132 instances confirmed in T-007 (M1). |
 | Browser performance | Pending measurement | Benchmark on the actual reference laptop/browser. |
-| Import input | Resolved | ZIP-only (PRD FR-01). TRD trust-boundary wording corrected. Local sample is extracted `.dcm` files; zip them into an ignored local fixture in M1. |
+| Import input | Resolved | ZIP-only (PRD FR-01). TRD trust-boundary wording corrected. Fixtures are the user-provided Finder ZIPs in `sample-data/`. |
 | Landmark UI placement | Resolved | Follow `design.md`: landmark list in left panel, distance readout in right panel. `user-journey.md` aligned. |
+| `SeriesSummary` widened (M1) | Resolved | `modality`/`transferSyntaxUid` → string, `estimatedSliceSpacingMm` → `number \| null` so ineligible series can be explained; schema.md updated. |
 | npm audit (3 moderate) | Accepted | `glob` via `shelljs` (vtk.js build-tool dependency); not in browser bundle; no upstream fix. Recorded in TRD §12. |
 
 ## 5. Session log
@@ -85,7 +86,8 @@
 | Date | Work completed | Tests run | Next task |
 |---|---|---|---|
 | 2026-12-16 | Project scope, architecture, synthetic datasets, and eight-document baseline defined. | Documentation research only; application not yet implemented. | M0 repository scaffold, then M1 parser spike. |
-| 2026-12-16 | M0: Vite/React/TS strict scaffold, ESLint/Prettier, Vitest/RTL, Playwright, module-worker support, modular folder structure, `.gitignore` excluding sample DICOM. TRD §12 dev-deps recorded; ZIP-only and landmark-layout decisions applied. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run format:check` ✓, `npm run test` ✓ (3/3), `npm run build` ✓, `npm run test:e2e` ✓ (1/1). Not run: fresh-clone install (no commit yet). | Initial commit (on user approval), then M1: T-005/T-007 dataset validation, T-008–T-010 ZIP + Part 10 parsing. |
+| 2026-12-16 | M0: Vite/React/TS strict scaffold, ESLint/Prettier, Vitest/RTL, Playwright, module-worker support, modular folder structure, `.gitignore` excluding sample DICOM. TRD §12 dev-deps recorded; ZIP-only and landmark-layout decisions applied. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run format:check` ✓, `npm run test` ✓ (3/3), `npm run build` ✓, `npm run test:e2e` ✓ (1/1). Not run: fresh-clone install (no commit yet). | M1 parser spike. |
+| 2026-12-16 | M1: datasets validated with pydicom; `sample-data/README.md`; ZIP extraction, Part 10 detection, dicom-parser header reading, V1 instance validation, series grouping/eligibility, typed import worker; synthetic in-memory DICOM builder for tests. schema.md (`SeriesSummary`) and TRD (rescale/ZIP-bomb/min-slice rules, dicom-parser notes) updated. | `npm run typecheck` ✓, `npm run lint` ✓, `npm run test` ✓ (59/59 incl. 2 local-fixture integration tests that ran, not skipped), `npm run build` ✓, `npm run test:e2e` ✓ (2/2). Worker production bundle probe ✓. | M2: pixel decoding, per-slice HU, geometry sort, `CtVolume`, axial viewer; series selection UI. |
 
 ## 6. Update rules
 
