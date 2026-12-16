@@ -5,7 +5,8 @@ import { defineConfig } from '@playwright/test';
  * builds first). Only specs that need no development-only hook are included;
  * the pixel/scene assertions of viewer3d and measurements run on the dev server.
  * The opt-in benchmark (BENCHMARK=1) belongs here, as production timings are
- * the ones recorded in docs/tracker.md.
+ * the ones recorded in docs/tracker.md. So does the opt-in presentation capture
+ * (CAPTURE=1, `npm run capture:demo`).
  */
 const baseURL = 'http://127.0.0.1:4173';
 
@@ -19,6 +20,7 @@ export default defineConfig({
     'cleanup.spec.ts',
     'demoPath.spec.ts',
     'benchmark.spec.ts',
+    'capture.spec.ts',
   ],
   fullyParallel: false,
   workers: 1,

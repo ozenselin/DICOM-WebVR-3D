@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" font-family="Helvetica, Arial, sans-serif">
+  <title>DICOM-to-3D processing pipeline</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" fill="#ffffff"/>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#0f172a">Pipeline — from a ZIP of slices to an interactive 3D surface</text>
+
+  <!-- Row 1: import worker -->
+  <text x="40" y="104" font-size="16" font-weight="700" fill="#4338ca">IMPORT WORKER</text>
+  <g font-size="14" fill="#0f172a" text-anchor="middle">
+    <rect x="40" y="118" width="190" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="135" y="146" font-weight="700" font-size="15">1 · Unzip</text>
+    <text x="135" y="170">Part 10 “DICM” marker,</text>
+    <text x="135" y="188">skip README, __MACOSX</text>
+    <rect x="270" y="118" width="190" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="365" y="146" font-weight="700" font-size="15">2 · Validate</text>
+    <text x="365" y="170">CT, uncompressed, 16-bit,</text>
+    <text x="365" y="188">rescale, geometry, size cap</text>
+    <rect x="500" y="118" width="190" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="595" y="146" font-weight="700" font-size="15">3 · Order slices</text>
+    <text x="595" y="170">n = image-plane normal;</text>
+    <text x="595" y="188">sort by IPP · n, not file name</text>
+    <rect x="730" y="118" width="190" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="825" y="146" font-weight="700" font-size="15">4 · Hounsfield units</text>
+    <text x="825" y="170">HU = stored × slope</text>
+    <text x="825" y="188">+ intercept (per slice)</text>
+    <rect x="960" y="118" width="200" height="96" rx="10" fill="#e0e7ff" stroke="#4338ca" stroke-width="2.5"/>
+    <text x="1060" y="146" font-weight="700" font-size="15">CT volume</text>
+    <text x="1060" y="170">Float32 HU array</text>
+    <text x="1060" y="188">origin, spacing, LPS axes</text>
+  </g>
+  <g stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)">
+    <line x1="230" y1="166" x2="266" y2="166"/>
+    <line x1="460" y1="166" x2="496" y2="166"/>
+    <line x1="690" y1="166" x2="726" y2="166"/>
+    <line x1="920" y1="166" x2="956" y2="166"/>
+  </g>
+
+  <!-- Row 2: 2D branch -->
+  <text x="40" y="270" font-size="16" font-weight="700" fill="#0e7490">MAIN THREAD — 2D</text>
+  <rect x="40" y="284" width="400" height="80" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="240" y="314" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Axial slice viewer</text>
+  <text x="240" y="338" font-size="14" fill="#0f172a" text-anchor="middle">window/level for display only — HU data never changes</text>
+  <rect x="480" y="284" width="440" height="80" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="700" y="314" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">Landmark = (column, row, slice) → LPS mm</text>
+  <text x="700" y="338" font-size="14" fill="#0f172a" text-anchor="middle">origin + x·sx·col axis + y·sy·row axis + z·sz·n</text>
+  <line x1="440" y1="324" x2="476" y2="324" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <path d="M1060,214 L1060,250 L240,250 L240,280" stroke="#334155" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- Row 3: surface worker -->
+  <text x="40" y="420" font-size="16" font-weight="700" fill="#4338ca">SURFACE WORKER</text>
+  <g font-size="14" fill="#0f172a" text-anchor="middle">
+    <rect x="40" y="434" width="250" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="165" y="462" font-weight="700" font-size="15">5 · HU band mask</text>
+    <text x="165" y="486">Arteries 250–550 HU</text>
+    <text x="165" y="504">Bone ≥ 650 HU</text>
+    <rect x="330" y="434" width="250" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="455" y="462" font-weight="700" font-size="15">6 · Clean-up (optional)</text>
+    <text x="455" y="486">drop voxels touching bone,</text>
+    <text x="455" y="504">remove specks &lt; 50 voxels</text>
+    <rect x="620" y="434" width="250" height="96" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+    <text x="745" y="462" font-weight="700" font-size="15">7 · Marching Cubes</text>
+    <text x="745" y="486">vtk.js isosurface at 0.5</text>
+    <text x="745" y="504">→ triangles in LPS mm</text>
+  </g>
+  <g stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)">
+    <line x1="290" y1="482" x2="326" y2="482"/>
+    <line x1="580" y1="482" x2="616" y2="482"/>
+  </g>
+  <path d="M1110,214 L1110,400 L165,400 L165,430" stroke="#334155" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- 3D -->
+  <rect x="910" y="434" width="250" height="96" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2.5"/>
+  <text x="1035" y="462" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">8 · Three.js scene</text>
+  <text x="1035" y="486" font-size="14" fill="#0f172a" text-anchor="middle">LPS → scene rotation (det +1),</text>
+  <text x="1035" y="504" font-size="14" fill="#0f172a" text-anchor="middle">orbit, clip, markers, export</text>
+  <line x1="870" y1="482" x2="906" y2="482" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <path d="M920,324 L1035,324 L1035,430" stroke="#334155" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#arrow)"/>
+  <text x="1045" y="390" font-size="12.5" fill="#334155">landmarks</text>
+
+  <!-- Footer facts -->
+  <text x="40" y="590" font-size="15" fill="#334155">Primary phantom: 200 slices · 192 × 232 px · 0.9 × 0.9 × 1.0 mm · 8.9 M voxels.</text>
+  <text x="40" y="616" font-size="15" fill="#334155">Measured (production build, M1 MacBook Air): import ≈ 0.3 s · arteries ≈ 0.9 s (47,648 triangles) · bone ≈ 1.4 s (803,624 triangles).</text>
+  <text x="40" y="642" font-size="15" fill="#334155">Distances are always computed in LPS millimetres — never in screen pixels or scene units.</text>
+</svg>

@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:prod": "npm run build && playwright test -c playwright.preview.config.ts",
-    "benchmark": "npm run build && BENCHMARK=1 playwright test -c playwright.preview.config.ts benchmark.spec.ts"
+    "benchmark": "npm run build && BENCHMARK=1 playwright test -c playwright.preview.config.ts benchmark.spec.ts",
+    "capture:demo": "npm run build && CAPTURE=1 playwright test -c playwright.preview.config.ts capture.spec.ts"
   },
   "dependencies": {
     "@kitware/vtk.js": "^38.2.20",

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" font-family="Helvetica, Arial, sans-serif">
+  <title>DICOM-WebVR/3D architecture: one local browser tab, no server</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="675" fill="#ffffff"/>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#0f172a">Architecture — one local browser tab, no server</text>
+
+  <!-- Browser boundary -->
+  <rect x="200" y="84" width="960" height="520" rx="18" fill="#f8fafc" stroke="#0e7490" stroke-width="2.5" stroke-dasharray="10 6"/>
+  <text x="222" y="114" font-size="17" font-weight="700" fill="#0e7490">Chrome / Edge on the presenter's laptop (localhost)</text>
+
+  <!-- Inputs -->
+  <rect x="30" y="170" width="140" height="78" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+  <text x="100" y="202" font-size="16" font-weight="700" fill="#78350f" text-anchor="middle">CT ZIP</text>
+  <text x="100" y="224" font-size="13" fill="#78350f" text-anchor="middle">local file,</text>
+  <text x="100" y="240" font-size="13" fill="#78350f" text-anchor="middle">synthetic, CC0</text>
+
+  <rect x="30" y="420" width="140" height="78" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+  <text x="100" y="452" font-size="16" font-weight="700" fill="#78350f" text-anchor="middle">Bundled JSON</text>
+  <text x="100" y="474" font-size="13" fill="#78350f" text-anchor="middle">synthetic case +</text>
+  <text x="100" y="490" font-size="13" fill="#78350f" text-anchor="middle">mock medications</text>
+
+  <!-- Main thread -->
+  <rect x="460" y="140" width="420" height="430" rx="14" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="670" y="170" font-size="18" font-weight="700" fill="#164e63" text-anchor="middle">Main thread — React 19 + TypeScript</text>
+  <g font-size="15" fill="#0f172a">
+    <rect x="484" y="188" width="372" height="50" rx="8" fill="#ffffff" stroke="#67e8f9"/>
+    <text x="500" y="210" font-weight="700">App state</text>
+    <text x="500" y="229" font-size="13" fill="#475569">useReducer + Context: one store for the open case</text>
+    <rect x="484" y="250" width="372" height="50" rx="8" fill="#ffffff" stroke="#67e8f9"/>
+    <text x="500" y="272" font-weight="700">2D axial viewer (Canvas 2D)</text>
+    <text x="500" y="291" font-size="13" fill="#475569">window/level display only; landmark placement</text>
+    <rect x="484" y="312" width="372" height="62" rx="8" fill="#ffffff" stroke="#67e8f9"/>
+    <text x="500" y="334" font-weight="700">3D viewport (Three.js, WebGL 2)</text>
+    <text x="500" y="353" font-size="13" fill="#475569">one LPS→scene transform; OrbitControls; clipping;</text>
+    <text x="500" y="368" font-size="13" fill="#475569">landmark markers and distance line</text>
+    <rect x="484" y="386" width="372" height="50" rx="8" fill="#ffffff" stroke="#67e8f9"/>
+    <text x="500" y="408" font-weight="700">Measurements</text>
+    <text x="500" y="427" font-size="13" fill="#475569">Euclidean distance in LPS millimetres</text>
+    <rect x="484" y="448" width="372" height="50" rx="8" fill="#ffffff" stroke="#67e8f9"/>
+    <text x="500" y="470" font-weight="700">Case context panel</text>
+    <text x="500" y="489" font-size="13" fill="#475569">read-only, marked “Synthetic data”</text>
+    <rect x="484" y="510" width="372" height="44" rx="8" fill="#ffffff" stroke="#67e8f9"/>
+    <text x="500" y="537" font-weight="700">Export: PNG view, binary STL surface</text>
+  </g>
+
+  <!-- Workers -->
+  <rect x="222" y="140" width="210" height="190" rx="14" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+  <text x="327" y="168" font-size="17" font-weight="700" fill="#312e81" text-anchor="middle">Import worker</text>
+  <g font-size="13.5" fill="#1e1b4b">
+    <text x="240" y="196">• unzip (fflate)</text>
+    <text x="240" y="218">• headers (dicom-parser)</text>
+    <text x="240" y="240">• validate, group series</text>
+    <text x="240" y="262">• sort by position on normal</text>
+    <text x="240" y="284">• decode → HU (slope/intercept)</text>
+    <text x="240" y="306">• Float32 volume + LPS geometry</text>
+  </g>
+
+  <rect x="910" y="140" width="226" height="190" rx="14" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+  <text x="1023" y="168" font-size="17" font-weight="700" fill="#312e81" text-anchor="middle">Surface worker</text>
+  <g font-size="13.5" fill="#1e1b4b">
+    <text x="926" y="196">• HU band → binary mask</text>
+    <text x="926" y="218">• bone-edge guard, speck filter</text>
+    <text x="926" y="240">• Marching Cubes (vtk.js,</text>
+    <text x="938" y="258">compute only, no rendering)</text>
+    <text x="926" y="280">• LPS vertices, normals,</text>
+    <text x="938" y="298">indices (transferable)</text>
+  </g>
+
+  <!-- Arrows -->
+  <line x1="170" y1="209" x2="218" y2="209" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="170" y1="459" x2="456" y2="470" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="432" y1="214" x2="456" y2="214" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="226" y="352" font-size="13" fill="#334155">→ HU volume (transferred)</text>
+  <path d="M880,200 C895,200 895,200 906,200" stroke="#334155" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M906,290 C895,290 895,290 884,290" stroke="#334155" stroke-width="2.5" fill="none" marker-end="url(#arrow)"/>
+  <text x="914" y="356" font-size="13" fill="#334155">volume copy in; mesh buffers out</text>
+
+  <!-- Outputs -->
+  <line x1="880" y1="532" x2="1000" y2="532" stroke="#334155" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="1004" y="500" width="132" height="64" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="1070" y="528" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">Local download</text>
+  <text x="1070" y="548" font-size="13" fill="#14532d" text-anchor="middle">PNG / STL</text>
+
+  <!-- Footer -->
+  <rect x="40" y="620" width="1120" height="38" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+  <text x="600" y="645" font-size="15" font-weight="700" fill="#7f1d1d" text-anchor="middle">No backend · no uploads · no telemetry · no remote APIs — verified by e2e request checks and a static bundle scan</text>
+</svg>

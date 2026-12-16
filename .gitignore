@@ -35,3 +35,6 @@ __pycache__/
 .vscode/*
 !.vscode/extensions.json
 .claude/settings.local.json
+
+# Presentation backup video and timings (npm run capture:demo); regenerate locally
+presentation-capture/
