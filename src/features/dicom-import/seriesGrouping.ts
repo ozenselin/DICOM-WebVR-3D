@@ -1,5 +1,6 @@
 import type { DicomInstanceMetadata, SeriesSummary } from '../../types/dicom';
-import { MAX_VOXELS, MIN_SLICES_PER_SERIES } from '../../utils/limits';
+import { MAX_DOWNSAMPLE_FACTOR, MAX_VOXELS, MIN_SLICES_PER_SERIES } from '../../utils/limits';
+import { planDownsampling } from '../volume-processing/downsampling';
 import { estimateSliceSpacingMm } from '../../utils/sliceGeometry';
 import type { DicomHeaderFields } from './dicomHeader';
 import { validateInstance } from './instanceValidation';
@@ -68,10 +69,11 @@ function summariseSeries(seriesInstanceUid: string, group: ParsedInstance[]): Se
   if (group.length < MIN_SLICES_PER_SERIES) {
     reasons.add(`At least ${MIN_SLICES_PER_SERIES} slices are required to build a volume.`);
   }
+  // Volumes above MAX_VOXELS are block-averaged on import; reject only what cannot be reduced.
   const voxelCount = rows * columns * group.length;
-  if (voxelCount > MAX_VOXELS) {
+  if (voxelCount > MAX_VOXELS && !planDownsampling(columns, rows, group.length)) {
     reasons.add(
-      `The volume has ${voxelCount.toLocaleString('en-US')} voxels, which exceeds the V1 limit of ${MAX_VOXELS.toLocaleString('en-US')}.`,
+      `The volume has ${voxelCount.toLocaleString('en-US')} voxels; even at ${MAX_DOWNSAMPLE_FACTOR}× reduced resolution it exceeds the V1 limit of ${MAX_VOXELS.toLocaleString('en-US')}.`,
     );
   }
 

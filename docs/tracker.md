@@ -44,7 +44,7 @@
 | T-013 | Decode native CT Pixel Data | Done | `pixelDecode.ts`: explicit LE byte assembly, Bits Stored mask, two's-complement sign extension; truncated data rejected. |
 | T-014 | Apply Rescale Slope/Intercept | Done | Per slice; `huData` Float32 is never windowed (`windowLevel.ts` writes a separate RGBA buffer). |
 | T-015 | Sort slices using patient geometry | Done | `volumeGeometry.ts` `orderSlices`: IPP·n ascending; rejects duplicate, irregular and sheared stacks. Test fixtures use reversed file names. |
-| T-016 | Assemble `CtVolume` and geometry | Done | `assembleVolume.ts` in the import worker (`build-volume`), HU buffer transferred; 15M voxel cap checked before allocation. |
+| T-016 | Assemble `CtVolume` and geometry | Done | `assembleVolume.ts` in the import worker (`build-volume`), HU buffer transferred; 15M voxel cap checked before allocation; larger series are block-averaged to fit (see decision "Large series"). |
 | T-017 | Build axial slice viewer | Done | `AxialSliceViewer`: wheel (one slice per notch, reducer-relative), slider, slice position in mm, HU at cursor, 4 presets + numeric W/L, MONOCHROME1 inversion. 3D panel is an explicit placeholder until M4. |
 | T-018 | Implement HU threshold masks | Done | `thresholdMask.ts`: inclusive band, zero-padded, optional bone-edge guard and speck removal; `thresholdPresets.ts`. |
 | T-019 | Integrate vtk.js ImageMarchingCubes | Done | `marchingCubes.ts` in `surface.worker.ts`; closed, genus-0 sphere test; cancellation by worker termination. |
@@ -77,6 +77,7 @@
 | DICOM syntax scope | Resolved | Header of `sample-data/IM0001.dcm` shows `DICM`, CT Image Storage, transfer syntax `1.2.840.10008.1.2.1`, MONOCHROME2, 0.9\\0.9 mm, intercept -1024. All 200 + 132 instances confirmed in T-007 (M1). |
 | Browser performance | Resolved | Measured on the reference machine (benchmark log): first usable surface 0.86 s (target 12 s); longest main-thread task 76 ms. |
 | Import input | Resolved | ZIP-only (PRD FR-01). TRD trust-boundary wording corrected. Fixtures are the user-provided Finder ZIPs in `sample-data/`. |
+| Large series | Resolved | 2026-12-16: series above 15 M voxels (e.g. 512 × 512 × 150) open at reduced resolution by block averaging, with a visible notice; geometry stays exact (TRD §7). Public de-identified CT may be opened locally, never committed or shown in project material (rules §2). |
 | Landmark UI placement | Resolved | Follow `design.md`: landmark list in left panel, distance readout in right panel. `user-journey.md` aligned. |
 | `SeriesSummary` widened (M1) | Resolved | `modality`/`transferSyntaxUid` → string, `estimatedSliceSpacingMm` → `number \| null` so ineligible series can be explained; schema.md updated. |
 | Layout grew with side-panel content (M4) | Resolved | The hidden desktop notice shifted grid auto-placement, so `<main>` sat in an `auto` row and the canvas resized whenever a panel grew. Fixed with explicit rows and `minmax(0, 1fr)`; caught by the visibility pixel test. |

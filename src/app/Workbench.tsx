@@ -1,3 +1,4 @@
+import { MAX_VOXELS } from '../utils/limits';
 import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { CaseContextPanel } from '../features/case-context/CaseContextPanel';
 import { LandmarksPanel } from '../features/measurement/LandmarksPanel';
@@ -107,6 +108,15 @@ export function Workbench({ volume }: { volume: CtVolume }) {
         <MeasurementPanel />
         <CaseContextPanel />
         <h2 className={styles.panelTitle}>Volume</h2>
+        {volume.downsampling && (
+          <p className={styles.reducedNotice} role="status" data-testid="downsample-notice">
+            Reduced resolution: the series ({volume.downsampling.sourceDimensions.join(' × ')}) is
+            larger than the {MAX_VOXELS.toLocaleString('en-US')}-voxel limit, so each voxel is the
+            average of {volume.downsampling.factorXY} × {volume.downsampling.factorXY}
+            {volume.downsampling.factorZ > 1 ? ` × ${volume.downsampling.factorZ}` : ''} source
+            voxels. Positions and distances stay in true millimetres; fine detail is smoothed.
+          </p>
+        )}
         <dl className={styles.facts} data-testid="volume-facts">
           <dt>Dimensions</dt>
           <dd>
@@ -114,6 +124,15 @@ export function Workbench({ volume }: { volume: CtVolume }) {
           </dd>
           <dt>Voxel spacing</dt>
           <dd>{formatMm(geometry.spacingMm)} mm</dd>
+          {volume.downsampling && (
+            <>
+              <dt>Source</dt>
+              <dd>
+                {volume.downsampling.sourceDimensions.join(' × ')} at{' '}
+                {formatMm(volume.downsampling.sourceSpacingMm)} mm
+              </dd>
+            </>
+          )}
           <dt>HU range</dt>
           <dd>
             {Math.round(volume.minimumHu)} to {Math.round(volume.maximumHu)}

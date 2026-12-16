@@ -138,7 +138,7 @@ The requested controlled medication dataset is interpreted as a small, controlle
 - Show determinate or stage-based progress; do not promise a two-second full-resolution reconstruction.
 - Initial benchmark target: on the documented reference machine/browser, load the 7.4 MB primary dataset and produce the first usable surface in a measured target of 12 seconds or less. Treat this as a target to validate, not a guarantee. Record hardware, browser version, threshold, and measured time.
 - Keep 3D interaction responsive after the mesh is ready; aim for at least 30 FPS on the reference machine.
-- Define a V1 safety cap of 15 million voxels and 200 MB compressed input. Reject above-limit volumes with a helpful message rather than risking tab crashes.
+- Define a V1 safety cap of 15 million voxels and 200 MB compressed input. Larger series are block-averaged on import (in-plane first, then slices, each by at most 4×) until they fit, with a visible "Reduced resolution" notice; only series that do not fit even then are rejected, with a helpful message rather than risking tab crashes.
 
 ### Compatibility
 

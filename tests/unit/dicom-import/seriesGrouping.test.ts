@@ -139,11 +139,18 @@ describe('groupIntoSeries', () => {
     expect(summary.rejectionReasons).toContain('At least 2 slices are required to build a volume.');
   });
 
-  it('rejects volumes above the 15 million voxel cap before any allocation', () => {
-    const [summary] = groupIntoSeries(series('2.25.1', 4, () => ({ rows: 2000, columns: 2000 })));
+  it('accepts volumes above the 15 million voxel cap that can be reduced', () => {
+    // 512 × 512 × 150 = 39.3 M voxels, a typical clinical-size series.
+    const [summary] = groupIntoSeries(series('2.25.1', 150, () => ({ rows: 512, columns: 512 })));
+    expect(summary.eligible).toBe(true);
+    expect(summary.rejectionReasons).toEqual([]);
+  });
+
+  it('rejects volumes that exceed the cap even at the maximum reduction, before any allocation', () => {
+    const [summary] = groupIntoSeries(series('2.25.1', 4, () => ({ rows: 12000, columns: 12000 })));
     expect(summary.eligible).toBe(false);
     expect(summary.rejectionReasons).toContain(
-      'The volume has 16,000,000 voxels, which exceeds the V1 limit of 15,000,000.',
+      'The volume has 576,000,000 voxels; even at 4× reduced resolution it exceeds the V1 limit of 15,000,000.',
     );
   });
 });

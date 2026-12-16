@@ -92,13 +92,6 @@ const cases: ErrorCase[] = [
     message: /volume|series|slice/i,
     detail: /spac|gap/i,
   },
-  {
-    title: 'oversized volume (voxel cap)',
-    // 2000 × 2000 × 4 = 16 M voxels > 15 M; zero pixels compress to a few kB.
-    file: () => zipFile('huge.zip', buildSyntheticSeries(4, { rows: 2000, columns: 2000 })),
-    message: /no.*(eligible|usable|supported)/i,
-    detail: /exceeds the V1 limit of 15,000,000/,
-  },
 ];
 
 function watch(page: Page, baseURL: string | undefined) {
@@ -129,6 +122,25 @@ for (const errorCase of cases) {
     expect(problems).toEqual([]);
   });
 }
+
+test('a series above the voxel cap opens at reduced resolution with a visible notice', async ({
+  page,
+  baseURL,
+}) => {
+  const problems = watch(page, baseURL);
+  await page.goto('/');
+  // 2000 × 2000 × 4 = 16 M voxels > 15 M; zero pixels compress to a few kB.
+  await page
+    .getByTestId('zip-input')
+    .setInputFiles(zipFile('large.zip', buildSyntheticSeries(4, { rows: 2000, columns: 2000 })));
+  await expect(page.getByTestId('axial-canvas')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByTestId('downsample-notice')).toContainText('Reduced resolution');
+  await expect(page.getByTestId('downsample-notice')).toContainText('2000 × 2000 × 4');
+  await expect(page.getByTestId('volume-facts')).toContainText('1000 × 1000 × 4');
+  await expect(page.getByTestId('volume-facts')).toContainText('1.80 × 1.80 × 1.00 mm');
+  expect(problems).toEqual([]);
+});
 
 test('recovers from an error: the next valid ZIP opens normally', async ({ page, baseURL }) => {
   const problems = watch(page, baseURL);

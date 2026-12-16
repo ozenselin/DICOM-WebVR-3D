@@ -133,7 +133,8 @@ flowchart TD
 | Transfer syntax is unsupported/compressed | Show transfer-syntax UID and explain V1 supports uncompressed Explicit VR Little Endian. |
 | Slice order cannot be established | Reject volume assembly; do not guess from filename. |
 | Rescale values are missing or ambiguous | Do not call the values HU; disable HU presets or reject the series. |
-| Volume exceeds 15 million voxels / 200 MB ZIP | Reject before allocating the full volume. |
+| Volume exceeds 15 million voxels | Open at reduced resolution (block averaging) with a visible notice; reject before allocation only if it cannot fit even at 4× reduction. |
+| ZIP exceeds 200 MB | Reject before reading the file. |
 | Mesh has no voxels in chosen HU range | Show `No voxels fall inside this range. Adjust the HU limits.` |
 | WebGL 2 unavailable | Show supported-browser instructions. |
 | Worker fails | Show processing error and offer retry/clear; do not silently block the UI. |

@@ -146,7 +146,7 @@ The exact DICOM CT transformation is `output = stored value × Rescale Slope + R
 4. Calculate the slice normal from the two direction-cosine vectors in Image Orientation Patient.
 5. Calculate each slice's position projected onto the normal; sort by that scalar, not filename or Instance Number.
 6. Estimate inter-slice spacing from adjacent physical positions (M1: median gap along the normal). Volume assembly (M2) rejects irregular gaps (beyond max(0.001 mm, 1 % of the median)), duplicate positions and sheared/tilted stacks (slice origins more than 0.01 mm off the normal line); see schema.md §5.
-7. Require at least 2 slices per series and reject series above the voxel cap at this stage, before any volume allocation.
+7. Require at least 2 slices per series. Reject, at this stage and before any volume allocation, only series that exceed the voxel cap even at the maximum reduction (4× in-plane and 4× in slices).
 
 ### Stage C — Pixel decode and volume assembly
 
@@ -212,7 +212,7 @@ Implementation notes (M6, `src/features/case-context/`, `src/features/export/`):
 ## 7. Performance and memory controls
 
 - V1 maximum compressed ZIP: 200 MB.
-- V1 maximum voxels: 15 million (`rows × columns × slices`).
+- V1 maximum voxels: 15 million (`rows × columns × slices`). Larger series are reduced on import by block averaging (`downsampling.ts`): the smallest in-plane factor (1–4) is chosen first, then a slice factor (1–4) only if needed. Each output voxel is the mean of the source HU in its block, so thresholds keep their HU meaning. The origin moves to the centre of the first block and spacing grows by the factor, so LPS positions and distances stay exact. Slices are decoded one at a time into a scratch buffer, so memory stays close to the output size. Example: 512 × 512 × 150 (39.3 M) becomes 256 × 256 × 150 (9.8 M). The workbench shows a "Reduced resolution" notice and the source size.
 - Process one volume at a time.
 - Use workers for extraction/parsing, volume assembly, thresholding, and mesh generation.
 - Transfer `ArrayBuffer` ownership between worker and main thread when safe; avoid unnecessary copies of multi-million-element buffers.

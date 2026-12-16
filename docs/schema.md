@@ -80,6 +80,16 @@ export interface CtVolume {
   photometricInterpretation: "MONOCHROME1" | "MONOCHROME2"; // display-only: MONOCHROME1 inverts 2D grayscale
   createdAtIso: string;
   sourceInstanceCount: number;
+  downsampling?: VolumeDownsampling; // present only when the series exceeded the voxel cap
+}
+
+// Each voxel is the mean of factorXY² × factorZ source voxels; incomplete edge blocks are dropped.
+// geometry then has spacing × factor and its origin at the centre of source block (0, 0, 0).
+export interface VolumeDownsampling {
+  factorXY: number;               // 1–4, columns and rows
+  factorZ: number;                // 1–4, slices (only if in-plane reduction alone is not enough)
+  sourceDimensions: [x: number, y: number, z: number];
+  sourceSpacingMm: [x: number, y: number, z: number];
 }
 
 export interface ThresholdPreset {
@@ -329,7 +339,7 @@ Cancellation: Marching Cubes cannot be interrupted inside the worker, so a super
 ## 7. Validation constraints
 
 - `rows`, `columns`, instance count, pixel spacing, orientation, and transfer syntax must be validated before allocating `huData`.
-- The product-level V1 cap is 15 million voxels and 200 MB compressed ZIP. ZIP entries may expand to at most 1 GB in total (ZIP-bomb guard).
+- The product-level V1 cap is 15 million voxels and 200 MB compressed ZIP. Larger series are block-averaged on import (in-plane first, then slices, each by at most 4×) until they fit, with a visible "Reduced resolution" notice; only series that do not fit even then are rejected (`CtVolume.downsampling`). ZIP entries may expand to at most 1 GB in total (ZIP-bomb guard).
 - A series needs at least 2 slices and a non-zero median slice spacing to be eligible.
 - `minimumHu` must be less than `maximumHu`.
 - Distances must be finite, non-negative, and calculated from world coordinates in mm.

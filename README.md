@@ -24,7 +24,7 @@ A side panel shows a clearly labelled synthetic case and a mock medication list,
 
 The app reads a ZIP of classic CT DICOM Part 10 files with uncompressed (Explicit VR Little Endian) image data, and builds one series at a time. Unsupported files are rejected with a specific reason. This applies to MR, compressed transfer syntaxes, multi-frame images, missing rescale or geometry tags, irregular slice spacing and oversized volumes.
 
-The limits are 200 MB per ZIP, 1 GB uncompressed and 15 million voxels.
+The limits are 200 MB per ZIP, 1 GB uncompressed and 15 million voxels. A larger series, such as a 512 × 512 × 150 scan, opens at reduced resolution: blocks of 2 × 2 pixels (or more) are averaged and a notice is shown. Positions and distances stay in true millimetres.
 
 ## Sample data
 

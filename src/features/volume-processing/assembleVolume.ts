@@ -1,10 +1,15 @@
 import type { DicomInstanceMetadata } from '../../types/dicom';
 import type { CtVolume } from '../../types/volume';
-import { MAX_VOXELS } from '../../utils/limits';
 import { buildVolumeGeometry, orderSlices } from '../../utils/volumeGeometry';
 import type { DicomHeaderFields } from '../dicom-import/dicomHeader';
 import { validateInstance } from '../dicom-import/instanceValidation';
 import { groupIntoSeries } from '../dicom-import/seriesGrouping';
+import {
+  accumulateSlice,
+  describeDownsampling,
+  downsampleGeometry,
+  planDownsampling,
+} from './downsampling';
 import { decodeSliceToHu } from './pixelDecode';
 
 /** One Part 10 file of the selected series, as retained by the import worker. */
@@ -30,7 +35,7 @@ interface DecodableSlice extends DicomInstanceMetadata {
  */
 export function assembleCtVolume(
   instances: readonly SourceInstance[],
-  options: { id?: string; now?: () => Date } = {},
+  options: { id?: string; now?: () => Date; maxVoxels?: number } = {},
 ): VolumeAssemblyResult {
   if (instances.length === 0) return { ok: false, reason: 'The selected series has no instances.' };
 
@@ -64,15 +69,12 @@ export function assembleCtVolume(
   if (!order.ok) return { ok: false, reason: order.reason };
 
   const { rows, columns } = reference;
-  const voxelCount = rows * columns * slices.length;
-  if (voxelCount > MAX_VOXELS) {
-    return {
-      ok: false,
-      reason: `The volume has ${voxelCount.toLocaleString('en-US')} voxels, which exceeds the V1 limit of ${MAX_VOXELS.toLocaleString('en-US')}.`,
-    };
+  const plan = planDownsampling(columns, rows, slices.length, options.maxVoxels);
+  if (!plan) {
+    return { ok: false, reason: 'The volume is too large, even at reduced resolution.' };
   }
 
-  const geometry = buildVolumeGeometry({
+  const sourceGeometry = buildVolumeGeometry({
     rows,
     columns,
     sliceCount: slices.length,
@@ -82,12 +84,21 @@ export function assembleCtVolume(
     normal: order.normal,
     originLpsMm: order.sorted[0].imagePositionPatientLps,
   });
+  const reduced = plan.factorXY > 1 || plan.factorZ > 1;
+  const geometry = reduced ? downsampleGeometry(sourceGeometry, plan) : sourceGeometry;
 
-  const huData = new Float32Array(voxelCount);
+  const [outColumns, outRows, outSlices] = plan.dimensions;
+  const huData = new Float32Array(outColumns * outRows * outSlices);
   const sliceSize = rows * columns;
+  // Full resolution decodes straight into the volume; reduced resolution decodes
+  // one slice at a time and block-averages it, so memory stays ≈ the output size.
+  const scratch = reduced ? new Float32Array(sliceSize) : null;
+  const outSliceSize = outColumns * outRows;
+  const accumulator = reduced ? new Float64Array(outSliceSize) : null;
+  const blockSize = plan.factorXY * plan.factorXY * plan.factorZ;
   let minimumHu = Infinity;
   let maximumHu = -Infinity;
-  for (let z = 0; z < order.sorted.length; z += 1) {
+  for (let z = 0; z < outSlices * plan.factorZ; z += 1) {
     const slice = order.sorted[z];
     try {
       const range = decodeSliceToHu(
@@ -96,11 +107,25 @@ export function assembleCtVolume(
         slice.pixelDataLength,
         slice,
         { slope: slice.rescaleSlope, intercept: slice.rescaleIntercept },
-        huData,
-        z * sliceSize,
+        scratch ?? huData,
+        scratch ? 0 : z * sliceSize,
       );
-      minimumHu = Math.min(minimumHu, range.minimumHu);
-      maximumHu = Math.max(maximumHu, range.maximumHu);
+      if (!scratch || !accumulator) {
+        minimumHu = Math.min(minimumHu, range.minimumHu);
+        maximumHu = Math.max(maximumHu, range.maximumHu);
+        continue;
+      }
+      accumulateSlice(scratch, columns, plan, accumulator);
+      if ((z + 1) % plan.factorZ === 0) {
+        const offset = ((z + 1) / plan.factorZ - 1) * outSliceSize;
+        for (let i = 0; i < outSliceSize; i += 1) {
+          const hu = accumulator[i] / blockSize;
+          huData[offset + i] = hu;
+          if (hu < minimumHu) minimumHu = hu;
+          if (hu > maximumHu) maximumHu = hu;
+        }
+        accumulator.fill(0);
+      }
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'unknown decoding error';
       return { ok: false, reason: `${slice.fileName}: ${detail}` };
@@ -119,6 +144,7 @@ export function assembleCtVolume(
       photometricInterpretation: reference.photometricInterpretation,
       createdAtIso: (options.now?.() ?? new Date()).toISOString(),
       sourceInstanceCount: slices.length,
+      ...(reduced && { downsampling: describeDownsampling(sourceGeometry, plan) }),
     },
   };
 }

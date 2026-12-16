@@ -21,7 +21,8 @@ Then inspect the relevant source files and tests. Do not assume the tracker or e
 ## 2. Product boundaries
 
 - This is an academic demonstration, not clinical software.
-- Use synthetic DICOM data and synthetic patient/context fixtures only.
+- Use synthetic DICOM data and synthetic patient/context fixtures only in the repository, tests, fixtures, screenshots and presentation material.
+- Decision (2026-12-16): the user may open public, de-identified research CT datasets locally in the app (processing stays in the browser). Such data is never committed, bundled, used as a test fixture, or shown in project material.
 - Do not add diagnostic labels, treatment advice, surgery recommendations, AI tumour detection, vessel-invasion claims, or clinical-margin calculations.
 - Describe meshes as threshold-based surfaces, not clinically validated segmentations.
 - Describe measurements as manual straight-line landmark distances in millimetres.
